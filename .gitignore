@@ -1,0 +1,6 @@
+/target/
+/coverage/
+/dist/
+/docs/api-rust/
+*.log
+.DS_Store

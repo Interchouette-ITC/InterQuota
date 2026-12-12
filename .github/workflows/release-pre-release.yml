@@ -1,0 +1,64 @@
+name: Rolling pre-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rolling-pre-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Require dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch
+        env:
+          REF: ${{ github.ref }}
+        run: test "$REF" = refs/heads/dev || { echo "Pre-release requires the dev branch" >&2; exit 1; }
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/release-build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Publish rolling pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          TAG: interquota-pre-release
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check ./*.sha256
+          releases="$(gh api --paginate "repos/$GH_REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | "\(.prerelease) \(.draft)"')"
+          if [ -n "$releases" ] && [ "$releases" != "true false" ]; then
+            echo "Existing release is not a published pre-release" >&2
+            exit 1
+          fi
+          refs="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .ref')"
+          if [ -n "$refs" ]; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          fi
+          if [ -z "$releases" ]; then
+            gh release create "$TAG" --verify-tag --prerelease --title "InterQuota pre-release" --notes "Development build from $SHA. CLI, MCP, and desktop are incomplete."
+          else
+            gh release edit "$TAG" --prerelease --title "InterQuota pre-release" --notes "Development build from $SHA. CLI, MCP, and desktop are incomplete."
+          fi
+          gh release upload "$TAG" ./* --clobber

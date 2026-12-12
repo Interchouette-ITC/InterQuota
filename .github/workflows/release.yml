@@ -1,0 +1,90 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_gate:
+        description: Confirm that the release gate in the project plan has passed
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a tag and completed release gate
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_GATE: ${{ inputs.release_gate }}
+        run: |
+          set -euo pipefail
+          test "$REF_TYPE" = tag || { echo "Release requires a tag ref" >&2; exit 1; }
+          test "$RELEASE_GATE" = true || { echo "Release gate must be confirmed" >&2; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Release tag must be vMAJOR.MINOR.PATCH" >&2; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Check version and CI
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          test "$TAG" = "v$version" || { echo "Release tag does not match workspace version $version" >&2; exit 1; }
+          make ci
+          make doc
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/release-build.yml
+
+  prepare:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Prepare draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check ./*.sha256
+          tag_sha="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          test "$tag_sha" = "$SHA" || { echo "Release tag no longer points to the built commit" >&2; exit 1; }
+          releases="$(gh api --paginate "repos/$GH_REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | "\(.prerelease) \(.draft)"')"
+          if [ -z "$releases" ]; then
+            gh release create "$TAG" --verify-tag --draft --title "InterQuota $TAG" --notes "Release artifacts for $TAG. Review signing and platform validation before publishing."
+          elif [ "$releases" != "false true" ]; then
+            echo "Existing release is not a stable draft" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" ./* --clobber

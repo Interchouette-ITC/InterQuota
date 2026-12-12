@@ -1,0 +1,16 @@
+[package]
+name = "interquota-cli"
+description = "InterQuota command-line client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+interquota-core.workspace = true
+
+[lints]
+workspace = true
