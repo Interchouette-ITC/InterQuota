@@ -190,3 +190,17 @@ pub fn set_icon(window: &Window) -> Result<(), String> {
         .check()
         .map_err(|error| error.to_string())
 }
+
+/// X11 override-redirect popups are unmanaged. The WM ignores `_NET_ACTIVE_WINDOW`
+/// for them, so give the mapped popup keyboard focus directly.
+pub fn focus_popup(window: &Window) -> Result<(), String> {
+    use x11rb::protocol::xproto::InputFocus;
+    if let Some(x11) = X11Window::new(window)? {
+        x11.connection
+            .set_input_focus(InputFocus::PARENT, x11.window, x11rb::CURRENT_TIME)
+            .map_err(|error| error.to_string())?
+            .check()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}

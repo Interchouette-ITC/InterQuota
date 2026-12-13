@@ -21,7 +21,5 @@ pub fn resized(bytes: &[u8], width: u32, height: u32) -> Result<Arc<RenderImage>
     Ok(Arc::new(RenderImage::new([Frame::new(pixels)])))
 }
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-pub use linux::icons;
+mod icons;
+pub use icons::icons;

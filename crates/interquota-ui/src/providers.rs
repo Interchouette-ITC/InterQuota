@@ -14,7 +14,7 @@ use gpui_kit::component::{
     scroll::ScrollableElement,
 };
 use interquota_core::{
-    Account, AccountSource, AccountStatus, Provider,
+    Account, AccountSource, AccountStatus, Provider, Reading,
     adapters::{OsExternalSecrets, OsFiles, OsSecrets, ReqwestHttp, SystemClock, system_locations},
     ports::{Locations, ReaderContext},
     service::{ImportReport, UsageService},
@@ -784,7 +784,7 @@ fn row_label<'a>(account: &'a Account, accounts: &[&Account]) -> &'a str {
     label
 }
 
-fn account_label(account: &Account) -> &str {
+pub fn account_label(account: &Account) -> &str {
     account
         .label
         .as_deref()
@@ -807,7 +807,7 @@ const fn description(provider: Provider) -> &'static str {
     }
 }
 
-fn provider_icon(provider: Provider, cx: &Context<ProvidersPage>) -> gpui::Div {
+pub fn provider_icon(provider: Provider, cx: &App) -> gpui::Div {
     let icon: &[u8] = match provider {
         Provider::GithubCopilot => include_bytes!("../assets/brand-icons/githubcopilot.svg"),
         Provider::Codex => include_bytes!("../assets/brand-icons/codex.svg"),
@@ -881,7 +881,7 @@ impl Render for ProvidersPage {
     }
 }
 
-const fn name(provider: Provider) -> &'static str {
+pub const fn name(provider: Provider) -> &'static str {
     match provider {
         Provider::GithubCopilot => "GitHub Copilot",
         Provider::Codex => "Codex",
@@ -895,7 +895,7 @@ const fn name(provider: Provider) -> &'static str {
     }
 }
 
-const fn status_label(status: AccountStatus) -> &'static str {
+pub const fn status_label(status: AccountStatus) -> &'static str {
     match status {
         AccountStatus::Ready => "Ready",
         AccountStatus::Missing | AccountStatus::Unauthorized => "Sign-in required",
@@ -997,6 +997,26 @@ fn stopped<T>() -> Result<T, String> {
 fn open_store() -> Result<SqliteStore, String> {
     SqliteStore::open(&database_path()?)
         .map_err(|error| format!("Could not open the account database: {error}"))
+}
+
+pub fn tray_usage() -> Result<Vec<(Account, Option<Reading>)>, String> {
+    read_tray_usage(&open_store()?)
+}
+
+fn read_tray_usage(store: &SqliteStore) -> Result<Vec<(Account, Option<Reading>)>, String> {
+    let mut accounts = read_accounts(store)?;
+    // Keep expired sessions in Providers for reconnection, even with saved usage.
+    accounts.retain(|account| account.status != AccountStatus::Expired);
+    accounts.sort_by_key(|account| PROVIDER_ORDER.iter().position(|p| *p == account.provider));
+    accounts
+        .into_iter()
+        .map(|account| {
+            let reading = store
+                .latest(account.provider, &account.id)
+                .map_err(|e| e.to_string())?;
+            Ok((account, reading))
+        })
+        .collect()
 }
 
 fn load_accounts() -> Result<Vec<Account>, String> {
@@ -1250,6 +1270,39 @@ mod tests {
         assert_eq!(
             store.latest(account.provider, &account.id).unwrap(),
             Some(reading)
+        );
+    }
+
+    #[test]
+    fn tray_skips_expired_sessions_until_reconnected() {
+        let mut store = SqliteStore::memory().unwrap();
+        let mut account = account_fixture();
+        let reading = Reading {
+            provider: account.provider,
+            account_id: account.id.clone(),
+            observed_at: 1,
+            account_label: None,
+            windows: vec![UsageWindow::new("weekly", Some(75), None)],
+            note: None,
+        };
+        store.save(&account, Some(&reading)).unwrap();
+        account.status = AccountStatus::Expired;
+        store.save(&account, None).unwrap();
+        assert_eq!(read_tray_usage(&store).unwrap(), []);
+        assert_eq!(read_accounts(&store).unwrap(), [account.clone()]);
+
+        let other = Account {
+            id: "account:other".to_owned(),
+            ..account_fixture()
+        };
+        store.save(&other, None).unwrap();
+        assert_eq!(read_tray_usage(&store).unwrap(), [(other, None)]);
+        account.status = AccountStatus::Ready;
+        store.save(&account, None).unwrap();
+        assert!(
+            read_tray_usage(&store)
+                .unwrap()
+                .contains(&(account, Some(reading)))
         );
     }
 

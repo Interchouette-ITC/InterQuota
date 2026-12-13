@@ -32,6 +32,7 @@ mod menu_actions {
         interquota,
         [
             Quit,
+            SendToTray,
             Minimize,
             ToggleFullScreen,
             ThemeLight,
@@ -46,8 +47,8 @@ mod menu_actions {
 }
 
 use menu_actions::{
-    About, Documentation, Minimize, Quit, SendFeedback, SupportDevelopment, ThemeDark, ThemeLight,
-    ThemeSystem, ToggleFullScreen,
+    About, Documentation, Minimize, Quit, SendFeedback, SendToTray, SupportDevelopment, ThemeDark,
+    ThemeLight, ThemeSystem, ToggleFullScreen,
 };
 
 pub fn register_menus(cx: &mut App) {
@@ -85,6 +86,7 @@ fn set_menus(theme: Option<ThemeMode>, cx: &mut App) {
                 ]),
             )])),
             MenuItem::separator(),
+            MenuItem::action("Send to system tray", SendToTray),
             MenuItem::action("Quit", Quit),
         ]),
         Menu::new("View").items([
@@ -120,7 +122,9 @@ pub struct Desktop {
     x11: Option<crate::window_x11::X11Window>,
     #[cfg(target_os = "linux")]
     in_tray: bool,
-    _subscriptions: [Subscription; 2],
+    _appearance: Subscription,
+    #[cfg(target_os = "linux")]
+    _activation: Subscription,
 }
 
 impl Desktop {
@@ -140,8 +144,22 @@ impl Desktop {
                 theme::apply(window.appearance().into(), cx);
             }
         });
-        let activation = cx.observe_window_activation(window, |desktop, window, cx| {
-            desktop.sync_tray(window.is_window_active(), cx);
+        let desktop = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let _ = desktop.update(cx, |desktop, cx| desktop.send_to_tray(window, cx));
+            false
+        });
+        #[cfg(target_os = "linux")]
+        let activation = cx.observe_window_activation(window, |desktop, window, _| {
+            // Dismissing a menu can briefly report focus on the iconified
+            // dashboard. Only restore its taskbar entry once it is visible.
+            if desktop.in_tray
+                && window.is_window_active()
+                && let Some(x11) = &desktop.x11
+                && matches!(x11.is_minimized(), Ok(false))
+            {
+                desktop.set_in_tray(false);
+            }
         });
         let zone = TimeZone::get("Europe/Dublin").unwrap_or(TimeZone::UTC);
         let clock = clock_label(&zone);
@@ -171,7 +189,10 @@ impl Desktop {
                     .update(cx, |desktop, cx| {
                         desktop.clock = clock_label(&zone);
                         desktop.process_usage = usage;
-                        desktop.sync_tray(false, cx);
+                        #[cfg(target_os = "linux")]
+                        if desktop.in_tray && !crate::tray::available() {
+                            desktop.set_in_tray(false);
+                        }
                         cx.notify();
                     })
                     .is_err()
@@ -207,7 +228,9 @@ impl Desktop {
                 .flatten(),
             #[cfg(target_os = "linux")]
             in_tray: false,
-            _subscriptions: [appearance, activation],
+            _appearance: appearance,
+            #[cfg(target_os = "linux")]
+            _activation: activation,
         }
     }
 
@@ -230,22 +253,40 @@ impl Desktop {
         self.set_theme(Some(mode), window, cx);
     }
 
-    /// Keeps a minimized window out of the taskbar so it lives in the system tray.
-    #[cfg_attr(not(target_os = "linux"), allow(clippy::unused_self))]
-    fn sync_tray(&mut self, active: bool, _cx: &mut Context<Self>) {
-        #[cfg(target_os = "linux")]
-        if let Some(x11) = &self.x11 {
-            let in_tray =
-                !active && crate::tray::available() && x11.is_minimized().unwrap_or(false);
-            if in_tray != self.in_tray {
-                match x11.set_skip_taskbar(in_tray) {
-                    Ok(()) => self.in_tray = in_tray,
-                    Err(error) => eprintln!("Could not update the taskbar entry: {error}"),
-                }
+    #[cfg(target_os = "linux")]
+    fn send_to_tray(&mut self, window: &Window, _: &App) {
+        self.set_in_tray(crate::tray::available());
+        window.minimize_window();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_in_tray(&mut self, hidden: bool) {
+        if self.in_tray != hidden
+            && let Some(x11) = &self.x11
+        {
+            match x11.set_skip_taskbar(hidden) {
+                Ok(()) => self.in_tray = hidden,
+                Err(error) => eprintln!("Could not update the taskbar entry: {error}"),
             }
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = active;
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[allow(clippy::unused_self)]
+    fn send_to_tray(&self, window: &Window, cx: &App) {
+        if !crate::tray::available() {
+            window.minimize_window();
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        cx.hide();
+        #[cfg(target_os = "windows")]
+        {
+            let _ = cx;
+            if !crate::tray::set_visible(window, false) {
+                window.minimize_window();
+            }
+        }
     }
 
     fn header(&self, cx: &Context<Self>) -> impl IntoElement {
@@ -428,6 +469,9 @@ impl Render for Desktop {
             }))
             .on_action(|_: &SupportDevelopment, window, cx| about::open_support(window, cx))
             .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
+            .on_action(cx.listener(|desktop, _: &SendToTray, window, cx| {
+                desktop.send_to_tray(window, cx);
+            }))
             .on_action(|_: &Minimize, window, _| window.minimize_window());
         #[cfg(not(target_os = "macos"))]
         let root = root.when(!window.is_fullscreen(), |root| {

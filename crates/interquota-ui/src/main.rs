@@ -6,7 +6,6 @@ mod providers;
 #[cfg(target_os = "linux")]
 mod renderer;
 mod theme;
-#[cfg(target_os = "linux")]
 mod tray;
 mod window_state;
 #[cfg(target_os = "linux")]
@@ -75,23 +74,12 @@ fn main() {
                 },
             );
             cx.spawn(async move |cx| match window.await {
-                Ok(handle) => {
-                    #[cfg(target_os = "linux")]
-                    tray::listen(handle, cx).await;
-                    #[cfg(not(target_os = "linux"))]
-                    let _ = handle;
-                }
+                Ok(handle) => tray::listen(handle, cx).await,
                 Err(error) => {
                     eprintln!("Could not open InterQuota window: {error}");
                     #[cfg(target_os = "linux")]
                     renderer::retry_after_window_error();
                     cx.update(|app| app.quit());
-                }
-            })
-            .detach();
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
                 }
             })
             .detach();
