@@ -52,6 +52,21 @@ pub trait FileAccess: Send + Sync {
     /// # Errors
     /// Returns an error when Kiro's read-only database cannot be queried.
     fn read_kiro_token(&self, path: &Path) -> Result<Option<Vec<u8>>, ReadError>;
+    /// Reads the Kiro sessions available in the CLI database.
+    ///
+    /// # Errors
+    /// Returns an error when the database cannot be queried.
+    fn read_kiro_tokens(&self, path: &Path) -> Result<Vec<Vec<u8>>, ReadError> {
+        Ok(self.read_kiro_token(path)?.into_iter().collect())
+    }
+
+    /// Reads Cursor IDE's sign-in from its read-only state database.
+    ///
+    /// # Errors
+    /// Returns an error when the state database exists and cannot be queried.
+    fn read_cursor_auth(&self, _path: &Path) -> Result<Option<Value>, ReadError> {
+        Ok(None)
+    }
 }
 
 pub trait HttpClient: Send + Sync {

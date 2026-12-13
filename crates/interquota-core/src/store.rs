@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::model::{Account, Provider, Reading};
 
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 3;
 const HISTORY_LIMIT: i64 = 1000;
 
 #[derive(Debug, thiserror::Error)]
@@ -54,13 +54,14 @@ impl SqliteStore {
     }
 
     fn new(mut connection: Connection) -> Result<Self, StoreError> {
-        let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        connection.execute_batch("PRAGMA foreign_keys=ON")?;
+        let migration =
+            connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version > SCHEMA {
             return Err(StoreError::NewerSchema(version));
         }
-        connection.execute_batch("PRAGMA foreign_keys=ON")?;
         if version == 0 {
-            let migration = connection.transaction()?;
             migration.execute_batch(
                 "CREATE TABLE accounts (
                     provider TEXT NOT NULL, account_id TEXT NOT NULL, metadata TEXT NOT NULL,
@@ -75,9 +76,36 @@ impl SqliteStore {
                 CREATE INDEX readings_newest ON readings(provider, account_id, observed_at DESC);
                 PRAGMA user_version=1;"
             )?;
-            migration.commit()?;
         }
+        if version < 2 {
+            migration.execute_batch(
+                "ALTER TABLE accounts ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
+                 UPDATE accounts AS account SET enabled=0
+                 WHERE account_id='local:' || provider AND NOT EXISTS (
+                     SELECT 1 FROM readings
+                     WHERE provider=account.provider AND account_id=account.account_id
+                 );
+                 PRAGMA user_version=2;",
+            )?;
+        }
+        if version < 3 {
+            migrate_local_ids(&migration)?;
+            migration.execute_batch("PRAGMA user_version=3;")?;
+        }
+        migration.commit()?;
         Ok(Self { connection })
+    }
+
+    /// Marks just this account inactive so its readings remain available.
+    ///
+    /// # Errors
+    /// Returns a database error if the account cannot be updated.
+    pub fn disable_account(&mut self, provider: Provider, account: &str) -> Result<(), StoreError> {
+        self.connection.execute(
+            "UPDATE accounts SET enabled=0 WHERE provider=?1 AND account_id=?2",
+            params![provider.slug(), account],
+        )?;
+        Ok(())
     }
 
     /// # Errors
@@ -90,6 +118,49 @@ impl SqliteStore {
         data.map(|data| serde_json::from_str(&data).map_err(StoreError::from))
             .transpose()
     }
+}
+
+/// Early multi-account imports prefixed the same SHA-256 digest with `local:`.
+/// Preserve the canonical row's credentials, enabled flag and readings on conflicts.
+/// Provider-wide slots such as `local:codex` have no digest and stay separate.
+fn migrate_local_ids(db: &Connection) -> Result<(), StoreError> {
+    let mut statement = db.prepare(
+        "SELECT provider, account_id FROM accounts
+         WHERE account_id GLOB 'local:*' AND length(account_id)=49
+         AND substr(account_id,7) NOT GLOB '*[^A-Za-z0-9_-]*'
+         AND json_extract(metadata,'$.source')='local'",
+    )?;
+    let aliases = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (provider, old) in aliases {
+        let id = old.replacen("local:", "account:", 1);
+        db.execute(
+            "INSERT INTO accounts(provider,account_id,metadata,enabled)
+             SELECT provider,?3,json_set(metadata,'$.id',?3),enabled FROM accounts
+             WHERE provider=?1 AND account_id=?2
+             ON CONFLICT(provider,account_id) DO NOTHING",
+            params![provider, old, id],
+        )?;
+        db.execute(
+            "INSERT INTO readings(provider,account_id,observed_at,data)
+             SELECT provider,?3,observed_at,json_set(data,'$.account_id',?3) FROM readings
+             WHERE provider=?1 AND account_id=?2
+             ON CONFLICT(provider,account_id,observed_at) DO NOTHING",
+            params![provider, old, id],
+        )?;
+        db.execute(
+            "DELETE FROM readings WHERE provider=?1 AND account_id=?2",
+            params![provider, old],
+        )?;
+        db.execute(
+            "DELETE FROM accounts WHERE provider=?1 AND account_id=?2",
+            params![provider, old],
+        )?;
+    }
+    Ok(())
 }
 
 impl Repository for SqliteStore {
@@ -105,7 +176,7 @@ impl Repository for SqliteStore {
         let transaction = self.connection.transaction()?;
         transaction.execute(
             "INSERT INTO accounts(provider,account_id,metadata) VALUES (?1,?2,?3)
-             ON CONFLICT(provider,account_id) DO UPDATE SET metadata=excluded.metadata",
+             ON CONFLICT(provider,account_id) DO UPDATE SET metadata=excluded.metadata,enabled=1",
             params![
                 account.provider.slug(),
                 account.id,
@@ -134,9 +205,9 @@ impl Repository for SqliteStore {
     }
 
     fn accounts(&self) -> Result<Vec<Account>, StoreError> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT metadata FROM accounts ORDER BY provider, account_id")?;
+        let mut statement = self.connection.prepare(
+            "SELECT metadata FROM accounts WHERE enabled=1 ORDER BY provider, account_id",
+        )?;
         let records = statement.query_map([], |row| row.get::<_, String>(0))?;
         records
             .map(|record| Ok(serde_json::from_str(&record?)?))

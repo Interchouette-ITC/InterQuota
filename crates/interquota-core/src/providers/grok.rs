@@ -1,6 +1,9 @@
-use super::{LocalProvider, ProviderUsage, at, bearer, first_number, get_request, text, timestamp};
+use super::{
+    LocalProvider, LocalSession, LocalSessions, ProviderUsage, at, bearer, first_number,
+    get_request, text, timestamp,
+};
 use crate::model::{AccountStatus, Provider, UsageWindow, remaining_from_used};
-use crate::ports::{ReadError, ReaderContext, ReaderFuture, request_json, required_json, token};
+use crate::ports::{ReadError, ReaderContext, request_json, required_json, token};
 
 pub struct Reader;
 
@@ -9,86 +12,113 @@ impl LocalProvider for Reader {
         Provider::Grok
     }
 
-    fn read<'a>(
-        &'a self,
-        context: &'a ReaderContext<'a>,
-    ) -> ReaderFuture<'a, Result<ProviderUsage, ReadError>> {
-        Box::pin(async move {
-            let auth = required_json(context.files, &context.locations.grok.join("auth.json"))?;
-            let entries = auth.as_object().ok_or(ReadError::new(
-                AccountStatus::InvalidData,
-                "Grok login has an invalid shape",
-            ))?;
-            let selected = entries
-                .values()
-                .filter_map(|entry| {
-                    let access = token(entry.get("key")).ok()?;
-                    let expiry = entry.get("expires_at").and_then(timestamp);
-                    let active = expiry.is_none_or(|value| value > context.clock.unix_seconds());
-                    Some((
-                        active,
-                        expiry.unwrap_or(i64::MAX),
-                        access,
-                        text(entry, &["email"]),
-                    ))
-                })
-                .max_by_key(|(active, expiry, _, _)| (*active, *expiry))
-                .ok_or(ReadError::new(
-                    AccountStatus::Missing,
-                    "Grok login has no token",
-                ))?;
-            if !selected.0 {
-                return Err(ReadError::new(
-                    AccountStatus::Expired,
-                    "Grok login has expired",
-                ));
-            }
-            let body = request_json(
-                context.http,
-                get_request(
-                    "https://cli-chat-proxy.grok.com/v1/billing",
-                    vec![bearer(&selected.2)],
-                ),
-            )
-            .await?;
-            let config = body.get("config").unwrap_or(&serde_json::Value::Null);
-            let direct = first_number(config, &[&["creditUsagePercent"]]);
-            let product = at(config, &["productUsage"])
-                .and_then(serde_json::Value::as_array)
-                .and_then(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| first_number(item, &[&["usagePercent"]]))
-                        .max_by(f64::total_cmp)
-                });
-            let limit = first_number(config, &[&["monthlyLimit", "val"]]);
-            let spent = first_number(config, &[&["used", "val"]]);
-            let used = direct.or(product).or_else(|| {
-                limit
-                    .zip(spent)
-                    .filter(|(limit, _)| *limit > 0.0)
-                    .map(|(limit, spent)| spent / limit * 100.0)
-            });
-            let reset = at(config, &["currentPeriod", "end"])
+    fn scan<'a>(&self, context: &'a ReaderContext<'a>) -> Result<LocalSessions<'a>, ReadError> {
+        let auth = required_json(context.files, &context.locations.grok.join("auth.json"))?;
+        let entries = auth.as_object().ok_or(ReadError::new(
+            AccountStatus::InvalidData,
+            "Grok login has an invalid shape",
+        ))?;
+        let now = context.clock.unix_seconds();
+        let mut entries: Vec<_> = entries.iter().collect();
+        entries.sort_by_key(|(_, entry)| {
+            let time = entry
+                .get("expires_at")
                 .and_then(timestamp)
-                .or_else(|| config.get("billingPeriodEnd").and_then(timestamp));
-            let mut result = ProviderUsage::new(
-                selected.3.or_else(|| {
-                    text(config, &["subscriptionTier"]).map(|tier| humanize_tier(&tier))
-                }),
-                vec![UsageWindow::new(
-                    "Credit",
-                    used.and_then(remaining_from_used),
-                    reset,
-                )],
-            );
-            if used.is_none() && limit.is_some_and(|value| value <= 0.0) {
-                result.note = Some("No credit allocation".to_owned());
-            }
-
-            Ok(result)
-        })
+                .unwrap_or(i64::MAX);
+            std::cmp::Reverse((token(entry.get("key")).is_ok(), time > now, time))
+        });
+        Ok(entries
+            .into_iter()
+            .map(|(issuer, entry)| {
+                let access = token(entry.get("key")).map_err(|_| {
+                    ReadError::new(AccountStatus::Missing, "Grok login has no token")
+                })?;
+                let claims = super::jwt_claims(&access);
+                let email = text(entry, &["email"])
+                    .or_else(|| claims.as_ref().and_then(|claims| text(claims, &["email"])));
+                let user = text(entry, &["principal_id"])
+                    .or_else(|| claims.as_ref().and_then(|claims| text(claims, &["sub"])));
+                let team = text(entry, &["team_id"]).or_else(|| {
+                    claims
+                        .as_ref()
+                        .and_then(|claims| text(claims, &["team_id"]))
+                });
+                let refresh = text(entry, &["refresh_token"]);
+                let id = user.as_deref().or(email.as_deref()).map_or_else(
+                    || super::account_id(&[issuer, refresh.as_deref().unwrap_or(&access)]),
+                    |identity| super::account_id(&[identity, team.as_deref().unwrap_or_default()]),
+                );
+                let label = email
+                    .clone()
+                    .or_else(|| text(entry, &["first_name"]))
+                    .unwrap_or_else(|| format!("Local Grok sign-in · {}", super::short_scope(&id)));
+                let label = match &team {
+                    Some(team) => format!("{label} · {}", super::short_scope(team)),
+                    None => label,
+                };
+                let expiry = entry.get("expires_at").and_then(timestamp);
+                Ok(LocalSession::new(id, label, async move {
+                    if expiry.is_some_and(|time| time <= now) {
+                        return Err(ReadError::new(
+                            AccountStatus::Expired,
+                            "Grok login has expired",
+                        ));
+                    }
+                    fetch_usage(context, &access, email).await
+                }))
+            })
+            .collect())
     }
+}
+
+/// Reads the Grok billing usage endpoint for a single credential.
+pub async fn fetch_usage(
+    context: &ReaderContext<'_>,
+    access: &str,
+    label: Option<String>,
+) -> Result<ProviderUsage, ReadError> {
+    let body = request_json(
+        context.http,
+        get_request(
+            "https://cli-chat-proxy.grok.com/v1/billing",
+            vec![bearer(access)],
+        ),
+    )
+    .await?;
+    let config = body.get("config").unwrap_or(&serde_json::Value::Null);
+    let direct = first_number(config, &[&["creditUsagePercent"]]);
+    let product = at(config, &["productUsage"])
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| {
+            items
+                .iter()
+                .filter_map(|item| first_number(item, &[&["usagePercent"]]))
+                .max_by(f64::total_cmp)
+        });
+    let limit = first_number(config, &[&["monthlyLimit", "val"]]);
+    let spent = first_number(config, &[&["used", "val"]]);
+    let used = direct.or(product).or_else(|| {
+        limit
+            .zip(spent)
+            .filter(|(limit, _)| *limit > 0.0)
+            .map(|(limit, spent)| spent / limit * 100.0)
+    });
+    let reset = at(config, &["currentPeriod", "end"])
+        .and_then(timestamp)
+        .or_else(|| config.get("billingPeriodEnd").and_then(timestamp));
+    let mut result = ProviderUsage::new(
+        label.or_else(|| text(config, &["subscriptionTier"]).map(|tier| humanize_tier(&tier))),
+        vec![UsageWindow::new(
+            "Credit",
+            used.and_then(remaining_from_used),
+            reset,
+        )],
+    );
+    if used.is_none() && limit.is_some_and(|value| value <= 0.0) {
+        result.note = Some("No credit allocation".to_owned());
+    }
+
+    Ok(result)
 }
 
 fn humanize_tier(tier: &str) -> String {

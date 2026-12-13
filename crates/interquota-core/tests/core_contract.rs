@@ -12,7 +12,7 @@ use base64::Engine;
 use interquota_core::adapters::OsExternalSecrets;
 use interquota_core::adapters::{OsFiles, OsSecrets, ReqwestHttp, SystemClock, system_locations};
 use interquota_core::model::{
-    AccountSource, AccountStatus, Provider, Reading, UsageWindow, remaining_from_ratio,
+    Account, AccountSource, AccountStatus, Provider, Reading, UsageWindow, remaining_from_ratio,
     remaining_from_used,
 };
 use interquota_core::ports::{
@@ -2009,7 +2009,7 @@ fn sqlite_reports_corrupt_records_after_reopening_an_existing_database() {
     drop(SqliteStore::open(&file.0).unwrap());
     let db = rusqlite::Connection::open(&file.0).unwrap();
     db.execute(
-        "INSERT INTO accounts VALUES (?1, ?2, ?3)",
+        "INSERT INTO accounts(provider,account_id,metadata) VALUES (?1, ?2, ?3)",
         rusqlite::params!["codex", "local:codex", "not json"],
     )
     .unwrap();
@@ -2038,7 +2038,7 @@ fn sqlite_surfaces_wrong_column_types_and_rolls_back_failed_readings() {
     drop(SqliteStore::open(&file.0).unwrap());
     let db = rusqlite::Connection::open(&file.0).unwrap();
     db.execute(
-        "INSERT INTO accounts VALUES (?1, ?2, ?3)",
+        "INSERT INTO accounts(provider,account_id,metadata) VALUES (?1, ?2, ?3)",
         rusqlite::params!["codex", "bad", &[0xff_u8][..]],
     )
     .unwrap();
@@ -2104,4 +2104,636 @@ fn sqlite_surfaces_wrong_column_types_and_rolls_back_failed_readings() {
         )
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[derive(Default)]
+struct MemorySecrets(Mutex<HashMap<(Provider, String), String>>);
+
+impl SecretStore for MemorySecrets {
+    fn put(&self, provider: Provider, id: &str, secret: &str) -> Result<(), ReadError> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert((provider, id.to_owned()), secret.to_owned());
+        Ok(())
+    }
+
+    fn get(&self, provider: Provider, id: &str) -> Result<Option<String>, ReadError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .get(&(provider, id.to_owned()))
+            .cloned())
+    }
+
+    fn delete(&self, provider: Provider, id: &str) -> Result<(), ReadError> {
+        self.0.lock().unwrap().remove(&(provider, id.to_owned()));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn repeat_import_counts_only_new_accounts_even_with_duplicate_sources() {
+    let mut fixture = Fixture::new();
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let path = "/fixture/.grok/auth.json";
+    let first = json!({"key": "fixture", "principal_id": "first"});
+    fixture.http.answer(
+        "https://cli-chat-proxy.grok.com/v1/billing",
+        json!({"config": {"creditUsagePercent": 25}}),
+    );
+    let single = json!({"first": first, "duplicate": first});
+    let mut both = single.clone();
+    both["second"] = json!({"key": "second-fixture", "principal_id": "second"});
+    for (entries, expected) in [
+        (&single, (1, 0)),
+        (&single, (0, 1)),
+        (&both, (1, 1)),
+        (&both, (0, 2)),
+    ] {
+        fixture.files.add(path, entries);
+        let report = service
+            .import_local(Provider::Grok, &fixture.context())
+            .await
+            .unwrap();
+        assert_eq!((report.imported, report.existing), expected);
+        assert_eq!(report.issues, Vec::<ReadError>::new());
+    }
+    assert_eq!(service.into_repository().accounts().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn import_keeps_distinct_grok_accounts_when_one_entry_is_invalid() {
+    let mut fixture = Fixture::new();
+    fixture.files.add("/fixture/.grok/auth.json", &json!({
+        "first": { "key": "first-fixture", "principal_id": "first", "email": "first@example.invalid" },
+        "second": { "key": "second-fixture", "principal_id": "second", "email": "second@example.invalid" },
+        "bad": { "email": "missing-token@example.invalid" }
+    }));
+    fixture.http.answer(
+        "https://cli-chat-proxy.grok.com/v1/billing",
+        json!({
+            "config": { "creditUsagePercent": 25 }
+        }),
+    );
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let report = service
+        .import_local(Provider::Grok, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 2);
+    assert_eq!(report.issues.len(), 1);
+    let store = service.into_repository();
+    let accounts = store.accounts().unwrap();
+    assert_eq!(accounts.len(), 2);
+    assert_ne!(accounts[0].id, accounts[1].id);
+    assert!(
+        accounts
+            .iter()
+            .any(|account| account.label.as_deref() == Some("first@example.invalid"))
+    );
+    assert!(
+        accounts
+            .iter()
+            .any(|account| account.label.as_deref() == Some("second@example.invalid"))
+    );
+    for account in accounts {
+        assert_eq!(
+            store
+                .latest(Provider::Grok, &account.id)
+                .unwrap()
+                .unwrap()
+                .windows[0]
+                .remaining_percent,
+            Some(75)
+        );
+    }
+}
+
+fn codex_login(workspace: &str, token: &str) -> Value {
+    {
+        json!({"tokens":{
+            "access_token": token,
+            "id_token": jwt(&json!({
+                "email": "same@example.invalid",
+                "sub": "one-user",
+                "https://api.openai.com/auth": {"chatgpt_account_id": workspace}
+            }))
+        }})
+    }
+}
+
+fn codex_remaining(store: &SqliteStore, id: &str) -> Option<u8> {
+    store.latest(Provider::Codex, id).unwrap().unwrap().windows[0].remaining_percent
+}
+
+#[tokio::test]
+async fn local_account_switch_and_disconnect_survive_reopening_the_database() {
+    let mut fixture = Fixture::new();
+    let path = "/fixture/.codex/auth.json";
+    let file = TempFile::new();
+    let disk = || SqliteStore::open(&file.0).unwrap();
+    let url = "https://chatgpt.com/backend-api/wham/usage";
+    fixture.http.answer(
+        url,
+        json!({"rate_limit":{"primary_window":{"used_percent":10}}}),
+    );
+    let secrets = MemorySecrets::default();
+    let mut service = UsageService::new(disk());
+    fixture
+        .files
+        .add(path, &codex_login("personal-workspace", "original"));
+    let report = service
+        .import_local(Provider::Codex, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!((report.imported, report.existing), (1, 0));
+    fixture
+        .files
+        .add(path, &codex_login("personal-workspace", "rotated"));
+    let report = service
+        .import_local(Provider::Codex, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!((report.imported, report.existing), (0, 1));
+    let first = service.into_repository().accounts().unwrap().pop().unwrap();
+    fixture.http.answer(
+        url,
+        json!({"rate_limit":{"primary_window":{"used_percent":55}}}),
+    );
+    fixture.files.add(
+        path,
+        &codex_login("business-workspace-distinct", "business"),
+    );
+    let mut service = UsageService::new(disk());
+    let report = service
+        .import_local(Provider::Codex, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!((report.imported, report.existing), (1, 0));
+    let stored = service.into_repository();
+    let accounts = stored.accounts().unwrap();
+    assert_eq!(accounts.len(), 2);
+    let second = accounts
+        .into_iter()
+        .find(|account| account.id != first.id)
+        .unwrap();
+    assert_ne!(first.label, second.label);
+    assert_eq!(codex_remaining(&stored, &first.id), Some(90));
+    assert_eq!(codex_remaining(&stored, &second.id), Some(45));
+    let mut service = UsageService::new(stored);
+    service
+        .disconnect(Provider::Codex, &first.id, &secrets)
+        .unwrap();
+    assert!(secrets.0.lock().unwrap().is_empty());
+    drop(service);
+    let mut service = UsageService::new(disk());
+    let refreshed = service
+        .refresh_account(Provider::Codex, &second.id, &secrets, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(refreshed.status, AccountStatus::Ready);
+    assert!(
+        service
+            .refresh_account(Provider::Codex, &first.id, &secrets, &fixture.context())
+            .await
+            .is_err()
+    );
+    let stored = service.into_repository();
+    assert_eq!(stored.accounts().unwrap().len(), 1);
+    assert_eq!(
+        stored
+            .history(Provider::Codex, &first.id, 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    let mut service = UsageService::new(stored);
+    fixture
+        .files
+        .add(path, &codex_login("personal-workspace", "new-session"));
+    let report = service
+        .import_local(Provider::Codex, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!((report.imported, report.existing), (1, 0));
+    assert_eq!(service.into_repository().accounts().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn import_persists_identity_when_usage_is_rejected() {
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.grok/auth.json",
+        &json!({
+            "first": { "key": "fixture-token", "email": "first@example.invalid" }
+        }),
+    );
+    fixture.http.replies.insert(
+        "https://cli-chat-proxy.grok.com/v1/billing".to_owned(),
+        Reply {
+            status: 401,
+            body: Value::Null,
+            challenge: false,
+        },
+    );
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let report = service
+        .import_local(Provider::Grok, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(report.imported, 1);
+    assert_eq!(report.issues[0].status, AccountStatus::Unauthorized);
+    let store = service.into_repository();
+    let account = store.accounts().unwrap().pop().unwrap();
+    assert_eq!(account.label.as_deref(), Some("first@example.invalid"));
+    assert_eq!(account.status, AccountStatus::Unauthorized);
+    assert!(store.latest(Provider::Grok, &account.id).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn open_code_key_is_scoped_in_the_secret_store_and_removed_on_disconnect() {
+    use interquota_core::connection::ConnectedAccount;
+
+    let mut fixture = Fixture::new();
+    fixture.http.answer(
+        "https://opencode.ai/zen/go/v1/usage",
+        json!({
+            "usage": {"weekly":{"percent":30.0}}
+        }),
+    );
+    let secrets = MemorySecrets::default();
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let key = ConnectedAccount::from_opencode_key("first-fixture-secret", &fixture.context())
+        .await
+        .unwrap();
+    let first = service
+        .save_connection(key, &secrets, fixture.clock.unix_seconds())
+        .unwrap();
+    let key = ConnectedAccount::from_opencode_key("second-fixture-secret", &fixture.context())
+        .await
+        .unwrap();
+    let second = service
+        .save_connection(key, &secrets, fixture.clock.unix_seconds())
+        .unwrap();
+    assert_eq!(first.source, AccountSource::Connected);
+    assert_eq!(first.status, AccountStatus::Ready);
+    assert!(!format!("{first:?}").contains("first-fixture-secret"));
+    service
+        .disconnect(Provider::OpencodeGo, &first.id, &secrets)
+        .unwrap();
+    assert!(
+        secrets
+            .get(Provider::OpencodeGo, &first.id)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        secrets
+            .get(Provider::OpencodeGo, &second.id)
+            .unwrap()
+            .is_some()
+    );
+    let store = service.into_repository();
+    assert_eq!(store.accounts().unwrap(), vec![second]);
+    assert!(
+        store
+            .latest(Provider::OpencodeGo, &first.id)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn claude_browser_connect_and_refresh_use_the_mocked_token_and_profile() {
+    use interquota_core::connection::{ConnectAttempt, ConnectionError};
+
+    let mut fixture = Fixture::new();
+    let attempt = ConnectAttempt::begin(Provider::Claude, &fixture.http)
+        .await
+        .unwrap();
+    assert!(attempt.needs_code());
+    assert!(matches!(
+        attempt
+            .complete(&fixture.context(), Some("example#wrong-state"))
+            .await,
+        Err(ConnectionError::InvalidCallback)
+    ));
+
+    let token_url = "https://platform.claude.com/v1/oauth/token";
+    fixture.http.answer(
+        token_url,
+        json!({
+            "access_token":"original-access", "refresh_token":"refresh-one", "expires_in":10
+        }),
+    );
+    fixture.http.answer(
+        "https://api.anthropic.com/api/oauth/profile",
+        json!({
+            "account":{"uuid":"example-uuid", "email":"person@example.invalid"}
+        }),
+    );
+    fixture.http.answer(
+        "https://api.anthropic.com/api/oauth/usage",
+        json!({"five_hour":{"utilization":20}}),
+    );
+    let attempt = ConnectAttempt::begin(Provider::Claude, &fixture.http)
+        .await
+        .unwrap();
+    let account = attempt
+        .complete(&fixture.context(), Some("fixture-code"))
+        .await
+        .unwrap();
+    let secrets = MemorySecrets::default();
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let saved = service
+        .save_connection(account, &secrets, fixture.clock.unix_seconds())
+        .unwrap();
+    assert_eq!(saved.label.as_deref(), Some("person@example.invalid"));
+
+    fixture.http.answer(
+        token_url,
+        json!({"access_token":"renewed-access", "expires_in":3600}),
+    );
+    let refreshed = service
+        .refresh_account(Provider::Claude, &saved.id, &secrets, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(refreshed.status, AccountStatus::Ready);
+    let stored = secrets.get(Provider::Claude, &saved.id).unwrap().unwrap();
+    assert!(stored.contains("renewed-access"));
+    assert!(stored.contains("refresh-one"));
+    fixture.http.replies.insert(
+        "https://api.anthropic.com/api/oauth/usage".to_owned(),
+        Reply {
+            status: 401,
+            body: Value::Null,
+            challenge: false,
+        },
+    );
+    fixture.http.replies.insert(
+        token_url.to_owned(),
+        Reply {
+            status: 400,
+            body: json!({"error":"invalid_grant"}),
+            challenge: false,
+        },
+    );
+    let failed = service
+        .refresh_account(Provider::Claude, &saved.id, &secrets, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(failed.status, AccountStatus::Unauthorized);
+    assert!(
+        service
+            .into_repository()
+            .latest(Provider::Claude, &saved.id)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn connecting_an_imported_key_promotes_the_account_without_duplicating_it() {
+    use interquota_core::connection::ConnectedAccount;
+
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.local/share/opencode-console/credential.json",
+        &json!({"access": "fixture-key"}),
+    );
+    fixture.http.answer(
+        "https://opencode.ai/zen/go/v1/usage",
+        json!({"usage":{"weekly":{"percent":30.0}}}),
+    );
+    let provider = Provider::OpencodeGo;
+    let secrets = MemorySecrets::default();
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    service
+        .import_local(provider, &fixture.context())
+        .await
+        .unwrap();
+    let store = service.into_repository();
+    let imported = store.accounts().unwrap().pop().unwrap();
+
+    let mut service = UsageService::new(store);
+    let account = ConnectedAccount::from_opencode_key("fixture-key", &fixture.context())
+        .await
+        .unwrap();
+    let saved = service
+        .save_connection(account, &secrets, fixture.clock.unix_seconds())
+        .unwrap();
+    assert_eq!(saved.id, imported.id);
+
+    let report = service
+        .import_local(provider, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!((report.imported, report.existing), (0, 1));
+    assert_eq!(service.into_repository().accounts().unwrap(), vec![saved]);
+    assert!(secrets.get(provider, &imported.id).unwrap().is_some());
+}
+
+#[test]
+fn account_schema_upgrade_preserves_earlier_readings_and_excludes_failed_placeholders() {
+    let file = TempFile::new();
+    let database = rusqlite::Connection::open(&file.0).unwrap();
+    database
+        .execute_batch(
+            "CREATE TABLE accounts (
+            provider TEXT NOT NULL, account_id TEXT NOT NULL, metadata TEXT NOT NULL,
+            PRIMARY KEY(provider, account_id)
+        );
+        CREATE TABLE readings (
+            provider TEXT NOT NULL, account_id TEXT NOT NULL, observed_at INTEGER NOT NULL,
+            data TEXT NOT NULL, PRIMARY KEY(provider, account_id, observed_at)
+        );
+        PRAGMA user_version=1;",
+        )
+        .unwrap();
+    for (provider, id, status) in [
+        ("grok", "local:grok", "ready"),
+        ("claude", "local:claude", "missing"),
+    ] {
+        let metadata = json!({
+            "provider": provider, "id": id, "label": null, "source": "local", "status": status, "updated_at": 1,
+        });
+        database
+            .execute(
+                "INSERT INTO accounts VALUES (?1,?2,?3)",
+                rusqlite::params![provider, id, metadata.to_string()],
+            )
+            .unwrap();
+    }
+    let reading = Reading {
+        provider: Provider::Grok,
+        account_id: "local:grok".to_owned(),
+        account_label: None,
+        observed_at: 1,
+        windows: vec![],
+        note: None,
+    };
+    database
+        .execute(
+            "INSERT INTO readings VALUES ('grok','local:grok',1,?1)",
+            [serde_json::to_string(&reading).unwrap()],
+        )
+        .unwrap();
+    drop(database);
+
+    let store = SqliteStore::open(&file.0).unwrap();
+    let accounts = store.accounts().unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].id, "local:grok");
+    assert_eq!(
+        store.latest(Provider::Grok, "local:grok").unwrap(),
+        Some(reading)
+    );
+}
+
+#[test]
+fn cursor_ide_reads_only_the_supported_credential_fields_from_sqlite() {
+    let file = TempFile::new();
+    let db = rusqlite::Connection::open(&file.0).unwrap();
+    db.execute_batch(
+        "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT);
+         INSERT INTO ItemTable VALUES
+          ('cursorAuth/accessToken','fixture-access'),
+          ('cursorAuth/cachedEmail','someone@example.invalid'),
+          ('cursorAuth/refreshToken','fixture-provider-owned-refresh');",
+    )
+    .unwrap();
+    let before = std::fs::read(&file.0).unwrap();
+    let auth = OsFiles.read_cursor_auth(&file.0).unwrap().unwrap();
+    assert_eq!(
+        auth,
+        json!({"accessToken":"fixture-access","email":"someone@example.invalid"})
+    );
+    assert_eq!(std::fs::read(&file.0).unwrap(), before);
+}
+
+fn reopen_early_account_database(file: &TempFile) -> SqliteStore {
+    let db = rusqlite::Connection::open(&file.0).unwrap();
+    db.execute_batch("PRAGMA user_version=2;").unwrap();
+    drop(db);
+    SqliteStore::open(&file.0).unwrap()
+}
+
+#[tokio::test]
+async fn early_codex_import_refreshes_without_reimport_and_keeps_both_histories() {
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.codex/auth.json",
+        &codex_login("workspace", "rotated"),
+    );
+    fixture.http.answer(
+        "https://chatgpt.com/backend-api/wham/usage",
+        json!({"rate_limit":{"primary_window":{"used_percent":10}}}),
+    );
+    let context = fixture.context();
+    let session = local_reader(Provider::Codex)
+        .unwrap()
+        .scan(&context)
+        .unwrap()
+        .pop()
+        .unwrap()
+        .unwrap();
+    let file = TempFile::new();
+    let mut db = SqliteStore::open(&file.0).unwrap();
+    let original = session.id.replace("account:", "local:");
+    let mut account = Account {
+        provider: Provider::Codex,
+        id: original.clone(),
+        label: Some(session.label),
+        source: AccountSource::Local,
+        status: AccountStatus::Missing,
+        updated_at: 1,
+        error: Some("This account is not signed in locally".to_owned()),
+    };
+    for observed_at in [1, 2] {
+        if observed_at == 2 {
+            account.id.clone_from(&session.id);
+            account.status = AccountStatus::Ready;
+            account.error = None;
+        }
+        let reading = Reading {
+            provider: account.provider,
+            account_id: account.id.clone(),
+            observed_at,
+            account_label: account.label.clone(),
+            windows: vec![],
+            note: None,
+        };
+        db.save(&account, Some(&reading)).unwrap();
+    }
+    drop(db);
+    let db = reopen_early_account_database(&file);
+    assert_eq!(db.accounts().unwrap(), [account.clone()]);
+    let mut service = UsageService::new(db);
+    let refreshed = service
+        .refresh_account(
+            account.provider,
+            &account.id,
+            &MemorySecrets::default(),
+            &context,
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed.status, AccountStatus::Ready);
+    drop(service);
+    let db = SqliteStore::open(&file.0).unwrap();
+    let history = db.history(account.provider, &account.id, 10).unwrap();
+    assert_eq!(history.len(), 3);
+    assert!(
+        history
+            .iter()
+            .all(|reading| reading.account_id == account.id)
+    );
+    assert_eq!(db.latest(account.provider, &original).unwrap(), None);
+    assert_eq!(codex_remaining(&db, &account.id), Some(90));
+}
+
+#[test]
+fn legacy_ids_are_upgraded_by_provider_and_digest_even_without_a_new_import() {
+    let file = TempFile::new();
+    let mut db = SqliteStore::open(&file.0).unwrap();
+    let hash = "a".repeat(43);
+    let id = format!("account:{hash}");
+    for provider in Provider::ALL.into_iter().filter(|p| p.can_read_local()) {
+        let mut account = Account {
+            provider,
+            id: format!("local:{hash}"),
+            label: Some("same@example.invalid".to_owned()),
+            source: AccountSource::Local,
+            status: AccountStatus::Ready,
+            updated_at: 1,
+            error: None,
+        };
+        db.save(&account, None).unwrap();
+        if matches!(provider, Provider::Claude | Provider::Grok) {
+            account.source = AccountSource::Connected;
+            account.id.clone_from(&id);
+            db.save(&account, None).unwrap();
+            if provider == Provider::Grok {
+                db.disable_account(provider, &account.id).unwrap();
+            }
+        }
+    }
+    drop(db);
+    let db = reopen_early_account_database(&file);
+    let accounts = db.accounts().unwrap();
+    for provider in Provider::ALL.into_iter().filter(|p| p.can_read_local()) {
+        let matching: Vec<_> = accounts.iter().filter(|a| a.provider == provider).collect();
+        if provider == Provider::Grok {
+            assert_eq!(matching.len(), 0);
+        } else {
+            assert_eq!(matching.len(), 1);
+            assert_eq!(matching[0].id, id);
+            assert_eq!(
+                matching[0].source == AccountSource::Connected,
+                provider == Provider::Claude
+            );
+        }
+    }
 }

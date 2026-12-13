@@ -1,8 +1,9 @@
 use super::{
-    LocalProvider, ProviderUsage, at, bearer, first_number, first_text, get_request, text, time_at,
+    LocalProvider, LocalSession, LocalSessions, ProviderUsage, at, bearer, first_number,
+    first_text, get_request, text, time_at,
 };
 use crate::model::{AccountStatus, Provider, UsageWindow, bounded_percent};
-use crate::ports::{ReadError, ReaderContext, ReaderFuture, request_json, token};
+use crate::ports::{ReadError, ReaderContext, request_json, token};
 
 pub struct Reader;
 
@@ -11,73 +12,72 @@ impl LocalProvider for Reader {
         Provider::Kiro
     }
 
-    fn read<'a>(
-        &'a self,
-        context: &'a ReaderContext<'a>,
-    ) -> ReaderFuture<'a, Result<ProviderUsage, ReadError>> {
-        Box::pin(async move {
-            let db = context.locations.data.join("kiro-cli/data.sqlite3");
-            let cli = context
-                .files
-                .read_kiro_token(&db)
-                .and_then(|raw| raw.map(|bytes| credentials(&bytes, None)).transpose());
-            let (access, arn, expiry) = match cli {
-                Ok(Some(login)) => login,
-                other => {
-                    let path = context
-                        .locations
-                        .home
-                        .join(".aws/sso/cache/kiro-auth-token.json");
-                    let raw = context.files.read(&path)?.ok_or_else(|| {
-                        other.err().unwrap_or(ReadError::new(
-                            AccountStatus::Missing,
-                            "Kiro login is absent",
-                        ))
-                    })?;
-                    let profile_path = context
-                        .locations
-                        .config
-                        .join("Kiro/User/globalStorage/kiro.kiroagent/profile.json");
-                    let profile = context
-                        .files
-                        .read(&profile_path)?
-                        .map(|bytes| {
-                            serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
-                                ReadError::new(
-                                    AccountStatus::InvalidData,
-                                    "Kiro profile has invalid JSON",
-                                )
-                            })
-                        })
-                        .transpose()?;
-                    credentials(&raw, profile.as_ref())?
-                }
-            };
-            if expiry.is_some_and(|expiry| expiry <= context.clock.unix_seconds()) {
-                return Err(ReadError::new(
-                    AccountStatus::Expired,
-                    "Kiro login has expired",
-                ));
-            }
-            let region = arn
-                .split(':')
-                .nth(3)
-                .filter(|region| *region == "eu-central-1")
-                .unwrap_or("us-east-1");
-            let url = format!(
-                "https://q.{region}.amazonaws.com/getUsageLimits?origin=AI_EDITOR&profileArn={}&resourceType=AGENTIC_REQUEST&isEmailRequired=true",
-                urlencoding::encode(&arn)
-            );
-            let body = request_json(context.http, get_request(&url, vec![bearer(&access)])).await?;
-            Ok(parse_usage(&body))
-        })
+    fn scan<'a>(&self, context: &'a ReaderContext<'a>) -> Result<LocalSessions<'a>, ReadError> {
+        let db = context.locations.data.join("kiro-cli/data.sqlite3");
+        let mut sessions = match context.files.read_kiro_tokens(&db) {
+            Ok(tokens) => tokens
+                .iter()
+                .map(|raw| credentials(raw, None).map(|login| session(login, context)))
+                .collect(),
+            Err(error) => vec![Err(error)],
+        };
+        match ide_credentials(context) {
+            Ok(Some(login)) => sessions.push(Ok(session(login, context))),
+            Err(error) => sessions.push(Err(error)),
+            Ok(None) => {}
+        }
+        sessions.sort_by_key(Result::is_err);
+        Ok(sessions)
     }
 }
 
-fn credentials(
-    raw: &[u8],
-    profile: Option<&serde_json::Value>,
-) -> Result<(String, String, Option<i64>), ReadError> {
+fn ide_credentials(context: &ReaderContext<'_>) -> Result<Option<Login>, ReadError> {
+    let path = context
+        .locations
+        .home
+        .join(".aws/sso/cache/kiro-auth-token.json");
+    let Some(raw) = context.files.read(&path)? else {
+        return Ok(None);
+    };
+    let profile_path = context
+        .locations
+        .config
+        .join("Kiro/User/globalStorage/kiro.kiroagent/profile.json");
+    let profile = context
+        .files
+        .read(&profile_path)?
+        .map(|bytes| {
+            serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
+                ReadError::new(AccountStatus::InvalidData, "Kiro profile has invalid JSON")
+            })
+        })
+        .transpose()?;
+    credentials(&raw, profile.as_ref()).map(Some)
+}
+
+type Login = (String, String, Option<i64>);
+
+fn session<'a>((access, arn, expiry): Login, context: &'a ReaderContext<'a>) -> LocalSession<'a> {
+    let label = super::jwt_claims(&access)
+        .and_then(|claims| first_text(&claims, &[&["email"], &["preferred_username"]]))
+        .unwrap_or_else(|| {
+            format!(
+                "Kiro profile {}",
+                super::short_scope(arn.rsplit('/').next().unwrap_or(&arn))
+            )
+        });
+    LocalSession::new(super::account_id(&[&arn]), label, async move {
+        if expiry.is_some_and(|expiry| expiry <= context.clock.unix_seconds()) {
+            return Err(ReadError::new(
+                AccountStatus::Expired,
+                "Kiro login has expired",
+            ));
+        }
+        fetch_usage(context, &access, &arn).await
+    })
+}
+
+fn credentials(raw: &[u8], profile: Option<&serde_json::Value>) -> Result<Login, ReadError> {
     let auth: serde_json::Value = serde_json::from_slice(raw)
         .map_err(|_| ReadError::new(AccountStatus::InvalidData, "Kiro login has invalid JSON"))?;
     let access = token(auth.get("accessToken").or_else(|| auth.get("access_token")))?;
@@ -178,8 +178,11 @@ fn parse_usage(body: &serde_json::Value) -> ProviderUsage {
             None,
         ));
     }
-    let label = breakdown
-        .and_then(|item| first_text(item, &[&["displayName"], &["displayNamePlural"], &["type"]]));
+    let label = first_text(body, &[&["userInfo", "email"], &["email"]]).or_else(|| {
+        breakdown.and_then(|item| {
+            first_text(item, &[&["displayName"], &["displayNamePlural"], &["type"]])
+        })
+    });
     ProviderUsage::new(label, windows)
 }
 
@@ -193,3 +196,22 @@ fn percentage(total: Option<f64>, used: Option<f64>) -> Option<u8> {
 #[cfg(test)]
 #[path = "../../tests/support/kiro.rs"]
 mod tests;
+
+/// Reads Kiro limits for an authenticated AWS profile ARN.
+pub async fn fetch_usage(
+    context: &ReaderContext<'_>,
+    access: &str,
+    arn: &str,
+) -> Result<ProviderUsage, ReadError> {
+    let region = arn
+        .split(':')
+        .nth(3)
+        .filter(|region| *region == "eu-central-1")
+        .unwrap_or("us-east-1");
+    let url = format!(
+        "https://q.{region}.amazonaws.com/getUsageLimits?origin=AI_EDITOR&profileArn={}&resourceType=AGENTIC_REQUEST&isEmailRequired=true",
+        urlencoding::encode(arn)
+    );
+    let body = request_json(context.http, get_request(&url, vec![bearer(access)])).await?;
+    Ok(parse_usage(&body))
+}

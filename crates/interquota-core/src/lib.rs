@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod adapters;
+pub mod connection;
 pub mod model;
 pub mod ports;
 pub mod providers;

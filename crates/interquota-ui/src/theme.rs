@@ -13,6 +13,7 @@ pub const WHITE: u32 = 0x00ff_ffff;
 
 struct Palette {
     background: u32,
+    provider_row: u32,
     foreground: u32,
     muted: u32,
     muted_foreground: u32,
@@ -34,6 +35,7 @@ struct Palette {
 
 const LIGHT: Palette = Palette {
     background: LIGHT_BACKGROUND,
+    provider_row: WHITE,
     foreground: DEEP_PURPLE,
     muted: 0x00ef_eaf7,
     muted_foreground: 0x005e_5470,
@@ -54,7 +56,8 @@ const LIGHT: Palette = Palette {
 };
 
 const DARK: Palette = Palette {
-    background: 0x0012_052a,
+    background: 0x000d_0d10,
+    provider_row: 0x0012_052a,
     foreground: 0x00f1_ecfa,
     muted: 0x001f_0b3d,
     muted_foreground: 0x00b3_a6cc,
@@ -82,11 +85,12 @@ pub fn apply(mode: ThemeMode, cx: &mut App) {
     let palette = if mode.is_dark() { &DARK } else { &LIGHT };
     Theme::change(mode, None, cx);
     Theme::update(cx, |theme| {
-        // Toasts sit bottom-left, above the 32px footer.
-        theme.notification.placement = Anchor::BottomLeft;
+        // Toasts sit bottom-right, above the 32px footer.
+        theme.notification.placement = Anchor::BottomRight;
         theme.notification.margins.bottom = px(48.);
         let colors = &mut theme.colors;
         colors.background = color(palette.background);
+        colors.list = color(palette.provider_row);
         colors.foreground = color(palette.foreground);
         colors.muted = color(palette.muted);
         colors.muted_foreground = color(palette.muted_foreground);

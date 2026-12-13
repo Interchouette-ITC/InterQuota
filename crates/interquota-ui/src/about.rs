@@ -114,6 +114,7 @@ pub fn open_link(url: &str, cx: &App) {
     cx.open_url(url);
 }
 
+/// Shows build information, acknowledgments and project links.
 pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, window, cx| {
         let build_mode = if cfg!(debug_assertions) {
@@ -122,7 +123,9 @@ pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
             "Release"
         };
         let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
-        dialog.title("About InterQuota").w(px(460.)).child(
+        let narrow = window.viewport_size().width < px(492.);
+        let dialog = dialog.centered().title("About InterQuota").w(px(460.));
+        dialog.child(
             div()
                 .flex()
                 .flex_col()
@@ -163,6 +166,7 @@ pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
                     div()
                         .flex()
                         .justify_between()
+                        .when(narrow, |links| links.flex_col().gap_2())
                         .child(
                             Button::new("about-source")
                                 .outline()
@@ -198,12 +202,14 @@ pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
     });
 }
 
+/// Shows the project's funding options in the current window.
 pub fn open_support(window: &mut Window, cx: &mut App) {
-    window.open_dialog(cx, |dialog, _, cx| {
+    window.open_dialog(cx, |dialog, window, cx| {
+        let narrow = window.viewport_size().width < px(575.);
         let cards = SUPPORT_LINKS.iter().map(|&(label, url, icon)| {
             div()
                 .id(label)
-                .flex_1()
+                .when(!narrow, Styled::flex_1)
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -242,7 +248,7 @@ pub fn open_support(window: &mut Window, cx: &mut App) {
             .gap_2()
             .child(Icon::new(IconName::Heart).text_color(cx.theme().primary))
             .child("Support");
-        dialog.title(title).w(px(560.)).child(
+        dialog.centered().title(title).w(px(560.)).child(
             div()
                 .flex()
                 .flex_col()
@@ -277,7 +283,7 @@ pub fn open_support(window: &mut Window, cx: &mut App) {
                             "One-time or recurring contributions while the project is in active development.",
                             cx,
                         ))
-                        .child(div().flex().gap_3().pt_1().children(cards)),
+                        .child(div().flex().gap_3().pt_1().when(narrow, Styled::flex_col).children(cards)),
                 ),
         )
     });
@@ -367,7 +373,12 @@ fn muted(text: &'static str, cx: &App) -> impl IntoElement {
 }
 
 fn bullet(text: &'static str) -> impl IntoElement {
-    div().flex().gap_2().pl_1().child("•").child(text)
+    div()
+        .flex()
+        .gap_2()
+        .pl_1()
+        .child("•")
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 fn row(key: &'static str, value: SharedString, cx: &App) -> impl IntoElement {

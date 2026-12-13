@@ -62,32 +62,81 @@ impl FileAccess for OsFiles {
     }
 
     fn read_kiro_token(&self, path: &Path) -> Result<Option<Vec<u8>>, ReadError> {
-        if !path.try_exists().map_err(|_| {
+        Ok(self.read_kiro_tokens(path)?.into_iter().next())
+    }
+
+    fn read_kiro_tokens(&self, path: &Path) -> Result<Vec<Vec<u8>>, ReadError> {
+        let Some(db) = open_read_only(path)? else {
+            return Ok(Vec::new());
+        };
+        let mut statement = db
+            .prepare("SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token' ORDER BY key")
+            .map_err(|_| kiro_db_error())?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|_| kiro_db_error())?;
+        rows.map(|row| row.map(String::into_bytes).map_err(|_| kiro_db_error()))
+            .collect()
+    }
+
+    fn read_cursor_auth(&self, path: &Path) -> Result<Option<serde_json::Value>, ReadError> {
+        let Some(db) = open_read_only(path)? else {
+            return Ok(None);
+        };
+        let error = || {
+            ReadError::new(
+                AccountStatus::InvalidData,
+                "Cursor IDE state cannot be read",
+            )
+        };
+        let mut statement = db.prepare(
+            "SELECT key,value FROM ItemTable WHERE key IN ('cursorAuth/accessToken','cursorAuth/cachedEmail')"
+        ).map_err(|_| error())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|_| error())?;
+        let mut auth = serde_json::Map::new();
+        for row in rows {
+            let (key, value) = row.map_err(|_| error())?;
+            let key = if key == "cursorAuth/accessToken" {
+                "accessToken"
+            } else {
+                "email"
+            };
+            auth.insert(key.to_owned(), serde_json::Value::String(value));
+        }
+        Ok(auth
+            .contains_key("accessToken")
+            .then_some(serde_json::Value::Object(auth)))
+    }
+}
+
+fn open_read_only(path: &Path) -> Result<Option<Connection>, ReadError> {
+    if !path.try_exists().map_err(|_| {
+        ReadError::new(
+            AccountStatus::Unavailable,
+            "Local database cannot be inspected",
+        )
+    })? {
+        return Ok(None);
+    }
+    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map(Some)
+        .map_err(|_| {
             ReadError::new(
                 AccountStatus::Unavailable,
-                "Kiro database cannot be inspected",
+                "Local database cannot be opened",
             )
-        })? {
-            return Ok(None);
-        }
-        let db =
-            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| {
-                ReadError::new(AccountStatus::Unavailable, "Kiro database cannot be opened")
-            })?;
-        let result = db.query_row(
-            "SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token' LIMIT 1",
-            [],
-            |row| row.get::<_, String>(0),
-        );
-        match result {
-            Ok(value) => Ok(Some(value.into_bytes())),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(_) => Err(ReadError::new(
-                AccountStatus::InvalidData,
-                "Kiro database has no readable token",
-            )),
-        }
-    }
+        })
+}
+
+const fn kiro_db_error() -> ReadError {
+    ReadError::new(
+        AccountStatus::InvalidData,
+        "Kiro database has no readable token",
+    )
 }
 
 fn file_length(metadata: std::io::Result<fs::Metadata>) -> Result<u64, ReadError> {
@@ -190,7 +239,7 @@ impl HttpClient for ReqwestHttp {
                     )
                 })?
             } else {
-                serde_json::Value::Null
+                serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)
             };
             Ok(HttpResponse {
                 status,
