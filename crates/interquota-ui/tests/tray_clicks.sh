@@ -70,20 +70,34 @@ LAYOUT
     tray=$!
     timeout 15 bash -c 'until busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher IsStatusNotifierHostRegistered 2>/dev/null | grep -q true; do sleep .2; done'
 fi
-"$binary" >"$HOME/app.log" 2>&1 &
-app=$!
 window() { timeout 15 xdotool search --sync --onlyvisible --name "^InterQuota$1$"; }
-dashboard=$(window '')
-if [[ ${TRAY_HOST:-flashback} == xembed ]]; then
-    window ' Tray' >/dev/null
-else
-    timeout 15 bash -c 'until busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep -q /StatusNotifierItem; do sleep .2; done'
-    if xdotool search --onlyvisible --name '^InterQuota Tray$'; then
-        echo 'Duplicate XEmbed tray icon' >&2
-        exit 1
+start_app() {
+    "$binary" >>"$HOME/app.log" 2>&1 &
+    app=$!
+    dashboard=$(window '')
+    if [[ ${TRAY_HOST:-flashback} == xembed ]]; then
+        window ' Tray' >/dev/null
+    else
+        timeout 15 bash -c 'until busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep -q /StatusNotifierItem; do sleep .2; done'
+        if xdotool search --onlyvisible --name '^InterQuota Tray$'; then
+            echo 'Duplicate XEmbed tray icon' >&2
+            exit 1
+        fi
+        sleep .5
     fi
-    sleep .5
-fi
+}
+expect_quit() {
+    timeout 5 tail --pid="$app" -f /dev/null
+    wait "$app"
+    unset app
+}
+click_footer() {
+    local popup height
+    popup=$(window ' Usage')
+    height=$(xdotool getwindowgeometry --shell "$popup" | awk -F= '/^HEIGHT=/{print $2}')
+    xdotool mousemove --window "$popup" "$1" "$((height - 28))" click 1
+}
+start_app
 popup_closed() {
     sleep .4
     kill -0 "$app"
@@ -155,6 +169,10 @@ expect_tray
 xdotool mousemove 1906 1186 click 3
 window ' Usage' >/dev/null
 expect_tray
+# Close on the right dismisses only the popup.
+click_footer 490
+popup_closed
+expect_tray
 restore
 wmctrl -ic "$dashboard"
 expect_tray
@@ -167,8 +185,14 @@ state | grep _NET_WM_STATE_HIDDEN
 [[ "$(state)" != *SKIP_TASKBAR* ]]
 restore
 file_item 165
-timeout 5 tail --pid="$app" -f /dev/null
-wait "$app"
-unset app
+expect_quit
+
+# Quit on the left exits the app even with the dashboard hidden.
+start_app
+wmctrl -ic "$dashboard"
+expect_tray
+xdotool mousemove 1906 1186 click 3
+click_footer 44
+expect_quit
 echo 'Tray clicks, minimize, close to tray and Quit passed'
 TEST

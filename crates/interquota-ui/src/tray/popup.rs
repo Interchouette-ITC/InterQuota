@@ -1,7 +1,11 @@
 use std::time::Duration;
 
 use gpui::{App, Context, Div, FocusHandle, FontWeight, Window, div, prelude::*, px, relative};
-use gpui_kit::component::{ActiveTheme, scroll::ScrollableElement};
+use gpui_kit::component::{
+    ActiveTheme,
+    button::{Button, ButtonVariants},
+    scroll::ScrollableElement,
+};
 use interquota_core::{Account, AccountStatus, Reading, UsageWindow};
 use jiff::{Timestamp, tz::TimeZone};
 
@@ -255,8 +259,26 @@ impl Render for Popup {
                 div()
                     .h(px(38.))
                     .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_1()
                     .border_t_1()
-                    .border_color(theme.border),
+                    .border_color(theme.border)
+                    .child(
+                        Button::new("tray-quit")
+                            .ghost()
+                            .label("Quit")
+                            .cursor_pointer()
+                            .on_click(|_, _, cx| cx.quit()),
+                    )
+                    .child(
+                        Button::new("tray-close")
+                            .ghost()
+                            .label("Close")
+                            .cursor_pointer()
+                            .on_click(|_, window, _| window.remove_window()),
+                    ),
             )
     }
 }
