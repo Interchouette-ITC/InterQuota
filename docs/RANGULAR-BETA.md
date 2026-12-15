@@ -1,18 +1,26 @@
 # InterQuota as a Rangular GPUI beta test
 
-**14 December 2026 · Recommendation: hold the Rangular release until parser recovery is fixed.**
+**15 December 2026 update.** [Cargo.lock](../Cargo.lock) now pins Rangular
+[9f599dd](https://github.com/Interchouette-ITC/rangular/commit/9f599dd7096e39ee70cf10e8ebd58e48f952a18c).
+The parser issue below is fixed on that revision. The
+[consumer tests](../crates/interquota-ui/tests/rangular_gpui.rs) cover dotted
+bindings and recovery. When updating the dependency, review the generator
+and runtime changes before updating the [approved revision](../make/quality/check_rangular.py)
+alongside the lockfile.
+
+## Original beta results from 14 December 2026
 
 The InterQuota migration works on Linux X11. Across 37 screenshot pairs, all
 compared static pixels matched the original GPUI build. A common attempt to
 bind the width of a usage bar stalled the template compiler and consumed several
 GiB. The shipped templates use a native GPUI width for the meter.
 
-The reference is InterQuota `53d0ca4`. Both Rangular dependencies follow the
-[dev branch](https://github.com/Interchouette-ITC/rangular/tree/dev).
-Cargo.lock resolves them to [b41800c](https://github.com/Interchouette-ITC/rangular/tree/b41800c75370109ecdc82dd82ea551cfbf677a8e).
+The original checks compared InterQuota `53d0ca4` with a migrated build using
+[b41800c](https://github.com/Interchouette-ITC/rangular/tree/b41800c75370109ecdc82dd82ea551cfbf677a8e)
+from Rangular's [dev branch](https://github.com/Interchouette-ITC/rangular/tree/dev).
 All account and usage examples in the visual checks are **synthetic**.
 
-## Release blocker — parser recovery
+## Parser recovery on b41800c
 
 The width binding in `<div [style.width]="percent"></div>` stalled an isolated
 call to `compile_named_gpui_with_styles`. After 15 seconds the process had about
@@ -101,15 +109,18 @@ and 99ms. These are local observations with software rendering and command
 overhead. They do not establish frame latency or a performance regression.
 
 For a new revision, save the previous executable outside Cargo's binary
-output before rebuilding. Use the same version and Git revision in both
-binaries so that the version labels match. The [pixel test](../crates/interquota-ui/tests/rangular_parity.sh)
+output before rebuilding. Both binaries must have the same package version.
+Pass the short Git SHA displayed in the saved binary's footer as argument two.
+The example uses `53d0ca4`, the original baseline. The candidate debug build
+displays that SHA for the comparison, including in About.
+The [pixel test](../crates/interquota-ui/tests/rangular_parity.sh)
 repeats the first 19 pairs and saves both sets of screenshots under the target
 directory. It needs Xvfb, xauth, xdotool, ImageMagick and Mesa software Vulkan.
 Tray checks also require the GNOME Flashback, Metacity and XEmbed tools listed
 in their script.
 
 ```bash
-bash crates/interquota-ui/tests/rangular_parity.sh /path/to/saved/interquota-ui
+bash crates/interquota-ui/tests/rangular_parity.sh /path/to/saved/interquota-ui 53d0ca4
 bash crates/interquota-ui/tests/provider_clicks.sh
 bash crates/interquota-ui/tests/tray_clicks.sh
 TRAY_HOST=xembed bash crates/interquota-ui/tests/tray_clicks.sh

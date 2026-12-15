@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify reviewed Rangular revision
+        run: python make/quality/check_rangular.py
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
