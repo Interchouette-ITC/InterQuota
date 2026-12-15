@@ -23,10 +23,17 @@ jobs:
     name: Rust quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Keep GPUI debug symbols and incremental state out of the CI test links.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify reviewed Rangular revision
+        run: python make/quality/check_rangular.py
       - name: Install Linux dependencies
         run: |
           sudo apt-get update

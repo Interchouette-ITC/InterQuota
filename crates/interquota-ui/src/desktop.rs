@@ -209,11 +209,6 @@ impl Desktop {
         })
         .detach();
 
-        let version = env!("CARGO_PKG_VERSION");
-        let version = option_env!("INTERQUOTA_REVISION").map_or_else(
-            || format!("v{version}"),
-            |revision| format!("v{version} ({revision})"),
-        );
         Self {
             providers,
             #[cfg(not(target_os = "macos"))]
@@ -221,7 +216,7 @@ impl Desktop {
             focus,
             wordmark: None,
             logo_pixel_width: 0,
-            version,
+            version: version_label(),
             clock,
             process_usage: None,
             follow_system_theme,
@@ -465,6 +460,19 @@ impl Render for Desktop {
                 )),
         )
     }
+}
+
+fn version_label() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    // Keep the full footer and About dialog comparable across debug builds.
+    #[cfg(debug_assertions)]
+    if let Ok(revision) = std::env::var("INTERQUOTA_PARITY_REVISION") {
+        return format!("v{version} ({revision})");
+    }
+    option_env!("INTERQUOTA_REVISION").map_or_else(
+        || format!("v{version}"),
+        |revision| format!("v{version} ({revision})"),
+    )
 }
 
 fn footer_link(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {

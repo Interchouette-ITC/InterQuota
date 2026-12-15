@@ -4,6 +4,14 @@
 set -euo pipefail
 
 reference=$(realpath "${1:?Pass the path to the original GPUI binary}")
+# The saved pre-migration binary was built at 53d0ca4. For another baseline
+# pass its displayed short SHA as argument two. Keep all version pixels visible.
+reference_revision=${2:-53d0ca4}
+if [[ ! $reference_revision =~ ^[0-9a-f]{4,40}$ ]]; then
+    echo "Expected the reference binary's short Git revision" >&2
+    exit 1
+fi
+unset INTERQUOTA_PARITY_REVISION
 test -x "$reference"
 cargo build --locked -p interquota-ui
 candidate=$(realpath "${CARGO_TARGET_DIR:-target}/debug/interquota-ui")
@@ -83,7 +91,7 @@ done
 TEST
 }
 capture "$reference" before
-capture "$candidate" after
+INTERQUOTA_PARITY_REVISION="$reference_revision" capture "$candidate" after
 
 for file in "$results"/before/*.png; do
     name=${file##*/}
