@@ -2,6 +2,11 @@
 //! Print diagnostics and emitted builders so a new dev revision can be compared
 //! without making today's compiler limitations requirements of the test suite.
 
+// Run manually with cargo test -p interquota-ui --example rangular_probe.
+#[cfg(test)]
+#[path = "rangular_probe/checks.rs"]
+mod checks;
+
 use rangular::{aot::compile_named_gpui_with_styles, css::compile_scss_to_gpui};
 
 fn main() {

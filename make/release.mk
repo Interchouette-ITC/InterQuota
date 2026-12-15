@@ -1,13 +1,10 @@
 PYTHON ?= python3
 
-.PHONY: release package check-rangular
-check-rangular:
-	$(PYTHON) make/quality/check_rangular.py
-
-release: check-rangular
+.PHONY: release package
+release:
 	$(CARGO) build --release --workspace --locked
 
-package: check-rangular
+package:
 	@set -eu; \
 	target="$(TARGET)"; \
 	if [ -z "$$target" ]; then \

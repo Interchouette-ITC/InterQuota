@@ -2,5 +2,6 @@
 /coverage/
 /dist/
 /docs/api-rust/
+/docs/RANGULAR-BETA*.md
 *.log
 .DS_Store
