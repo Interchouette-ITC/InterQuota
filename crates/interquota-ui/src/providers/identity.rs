@@ -2,12 +2,13 @@
 
 use gpui::{
     App, Div, FontWeight, ParentElement, Pixels, Styled, Window, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb,
+    linear_gradient, px, rgb,
 };
 use gpui_kit::component::{ActiveTheme, Icon, IconName};
 use interquota_core::Account;
 
 use super::account_label;
+use crate::components;
 
 const AVATAR_SIZE: f32 = 34.;
 
@@ -29,21 +30,16 @@ pub(super) fn profile_width(name_width: Pixels) -> Pixels {
 }
 
 /// Keeps the same account appearance across sign-in states.
-pub(super) fn identity(account: &Account, label: &str, cx: &App) -> Div {
-    div()
-        .flex()
-        .min_w_0()
-        .items_center()
-        .gap(px(AVATAR_GAP))
-        .child(avatar(account))
-        .child(
-            div()
-                .truncate()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(cx.theme().foreground)
-                .child(label.to_owned()),
-        )
+pub(super) fn identity(account: &Account, label: &str, cx: &App) -> gpui::AnyElement {
+    components::account_profile::render(
+        avatar(account),
+        div()
+            .truncate()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(cx.theme().foreground)
+            .child(label.to_owned()),
+    )
 }
 
 fn initials(label: &str) -> String {
@@ -76,16 +72,11 @@ pub(super) fn avatar(account: &Account) -> Div {
             linear_color_stop(rgb(0x0087_52d9), 0.),
             linear_color_stop(rgb(0x0048_218a), 1.),
         ))
-        .text_color(rgb(crate::theme::WHITE))
-        .text_sm()
-        .font_weight(FontWeight::SEMIBOLD)
-        .map(|circle| {
-            if fallback {
-                circle.child(Icon::new(IconName::User).size(px(18.)))
-            } else {
-                circle.child(initials)
-            }
-        })
+        .child(components::avatar::render(
+            fallback,
+            initials,
+            Icon::new(IconName::User).size(px(18.)),
+        ))
 }
 
 #[cfg(test)]

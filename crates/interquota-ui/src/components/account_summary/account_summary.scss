@@ -1,0 +1,4 @@
+@use "src/components/palette" as *;
+
+:host { flex-shrink: 0; font-size: 14px; font-weight: 600; color: $primary; }
+.dark { color: $primary-dark; }

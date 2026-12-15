@@ -25,6 +25,8 @@ use interquota_core::{
 };
 use tokio::sync::oneshot;
 
+use crate::components;
+
 use super::{
     Busy, ProviderAction, ProvidersPage, account_runtime, action_button, guarded, name, open_store,
     read_accounts, reader_context, stopped,
@@ -242,96 +244,78 @@ fn connect_form(
     code: Option<&str>,
     input: Option<&Entity<InputState>>,
     cx: &App,
-) -> gpui::Div {
-    let mut actions = div().flex().flex_wrap().justify_end().gap_2();
-    let mut body = div().flex().flex_col().gap_3();
-    if let Some(url) = url {
+) -> gpui::AnyElement {
+    let browser = url.map(|url| {
         let target = url.to_owned();
-        actions = actions.child(
-            action_button("provider-browser".to_owned())
-                .outline()
-                .label("Open browser")
-                .on_click(move |_, _, cx| crate::about::open_link(&target, cx)),
-        );
-        let message = if input.is_some() {
-            "Paste the code from the browser."
-        } else {
-            "Complete sign-in in your browser."
-        };
-        body = body.child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(message),
-        );
-    }
-    if let Some(code) = code {
-        let copy = code.to_owned();
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .flex_wrap()
-                .gap_3()
-                .child(
-                    div()
-                        .text_lg()
-                        .font_family("monospace")
-                        .child(code.to_owned()),
-                )
-                .child(
-                    action_button("provider-copy-code".to_owned())
-                        .outline()
-                        .label("Copy code")
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                        }),
-                ),
-        );
-    }
-    let cancel = form.clone();
-    actions = actions.child(
-        action_button("provider-cancel".to_owned())
+        action_button("provider-browser".to_owned())
             .outline()
-            .label("Cancel")
-            .on_click(move |_, window, cx| {
-                cancel.cancel(cx);
-                window.close_dialog(cx);
-            }),
-    );
-    if let Some(input) = input {
-        body = body.child(Input::new(input));
+            .label("Open browser")
+            .on_click(move |_, _, cx| crate::about::open_link(&target, cx))
+    });
+    let device_code = code.map(|code| {
+        let copy = code.to_owned();
+        components::device_code::render(
+            div()
+                .text_lg()
+                .font_family("monospace")
+                .child(code.to_owned()),
+            action_button("provider-copy-code".to_owned())
+                .outline()
+                .label("Copy code")
+                .on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                }),
+        )
+    });
+    let cancel = form.clone();
+    let cancel_button = action_button("provider-cancel".to_owned())
+        .outline()
+        .label("Cancel")
+        .on_click(move |_, window, cx| {
+            cancel.cancel(cx);
+            window.close_dialog(cx);
+        });
+    let submit_button = input.map(|input| {
         let input = input.clone();
         let submit = form.clone();
         let can_submit = form.pending.borrow().is_some();
         let action = if url.is_some() { "Connect" } else { "Add key" };
-        actions = actions.child(
-            action_button("provider-submit".to_owned())
-                .primary()
-                .label(action)
-                .loading(!can_submit)
-                .when(!can_submit, Styled::cursor_default)
-                .on_click(move |_, window, cx| {
-                    let value = input.read(cx).value();
-                    if value.trim().is_empty() {
-                        let message = if action == "Connect" {
-                            "Paste the authorization code"
-                        } else {
-                            "Enter an OpenCode Go API key"
-                        };
-                        window.push_notification(Notification::warning(message), cx);
-                        return;
-                    }
-                    if let Some(page) = submit.page.upgrade() {
-                        page.update(cx, |_, cx| {
-                            submit.submit(Some(value.to_string()), window, cx);
-                        });
-                    }
-                }),
-        );
-    }
-    body.child(actions)
+        action_button("provider-submit".to_owned())
+            .primary()
+            .label(action)
+            .loading(!can_submit)
+            .when(!can_submit, Styled::cursor_default)
+            .on_click(move |_, window, cx| {
+                let value = input.read(cx).value();
+                if value.trim().is_empty() {
+                    let message = if action == "Connect" {
+                        "Paste the authorization code"
+                    } else {
+                        "Enter an OpenCode Go API key"
+                    };
+                    window.push_notification(Notification::warning(message), cx);
+                    return;
+                }
+                if let Some(page) = submit.page.upgrade() {
+                    page.update(cx, |_, cx| {
+                        submit.submit(Some(value.to_string()), window, cx);
+                    });
+                }
+            })
+    });
+    let actions = components::connect_actions::render(
+        components::optional(browser),
+        cancel_button,
+        components::optional(submit_button),
+    );
+    components::connect_dialog::render(
+        cx.theme().is_dark(),
+        url.is_some(),
+        input.is_some(),
+        components::optional(device_code),
+        components::optional(input.map(Input::new)),
+        actions,
+    )
 }
 
 fn save_connection(

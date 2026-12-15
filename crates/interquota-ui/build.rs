@@ -10,6 +10,12 @@ fn git(args: &[&str]) -> Option<String> {
 }
 
 fn main() {
+    // The GPUI backend embeds styles in Rust and ignores the CSS output path.
+    rangular_build::build(
+        rangular_build::Config::new("src/components", "components.css")
+            .backend(rangular_build::Backend::Gpui),
+    );
+
     // Resolve Git paths so worktrees and ordinary checkouts both work.
     for path in ["HEAD", "packed-refs"] {
         watch_git_path(path);

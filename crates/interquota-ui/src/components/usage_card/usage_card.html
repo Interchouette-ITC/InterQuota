@@ -1,0 +1,13 @@
+<article>
+  <header>
+    <rg-content select="icon"></rg-content>
+    <rg-content select="identity"></rg-content>
+  </header>
+  <section [class.dark]="dark">
+    @if (empty) {
+      <p [class.mutedDark]="dark">No usage recorded</p>
+    } @else {
+      <rg-content select="meters"></rg-content>
+    }
+  </section>
+</article>

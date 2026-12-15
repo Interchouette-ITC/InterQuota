@@ -1,0 +1,11 @@
+<section>
+  @if (failed) {
+    <p>Could not read saved usage.</p>
+  } @else {
+    @if (empty) {
+      <p>Import, connect or reconnect an account in Providers to see usage here.</p>
+    } @else {
+      <rg-content></rg-content>
+    }
+  }
+</section>

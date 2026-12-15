@@ -17,6 +17,9 @@ connected account flows follow in later phases.
 - `interquota-mcp`: MCP server (shell created; transport pending).
 - `interquota-ui`: GPUI Providers page; account connections pending.
 
+The desktop compiles [Rangular templates to GPUI](RANGULAR-BETA.md). The beta
+report covers component boundaries, visual checks and compiler feedback.
+
 The Providers page uses [GPUI Kit](https://gpui-kit.com) components themed with
 the Interchouette purple palette and provider icons, shown in a scrollable list
 of rows. Choose Light, Dark, or System under **File > Settings > Theme**, or

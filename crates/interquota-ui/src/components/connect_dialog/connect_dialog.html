@@ -1,0 +1,12 @@
+<section>
+  <p [class.dark]="dark" [class.absent]="!browser">
+    @if (manual) {
+      <span>Paste the code from the browser.</span>
+    } @else {
+      <span>Complete sign-in in your browser.</span>
+    }
+  </p>
+  <rg-content select="code"></rg-content>
+  <rg-content select="input"></rg-content>
+  <rg-content select="actions"></rg-content>
+</section>

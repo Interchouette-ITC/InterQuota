@@ -35,4 +35,5 @@ wildcards = "allow"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/Interchouette-ITC/rangular"]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

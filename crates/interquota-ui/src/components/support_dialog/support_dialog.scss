@@ -1,0 +1,11 @@
+@use "src/components/palette" as *;
+
+:host { gap: 16px; font-size: 14px; }
+section { gap: 6px; }
+h2 { font-weight: 600; }
+.bullet { display: flex; gap: 8px; padding-left: 4px; }
+span { min-width: 0; }
+p { color: $muted; }
+.dark { color: $muted-dark; }
+.cards { display: flex; gap: 12px; padding-top: 4px; }
+.narrow { flex-direction: column; }

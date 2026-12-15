@@ -1,9 +1,9 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, Menu, MenuItem, RenderImage,
-    SharedString, Stateful, Subscription, Window, actions, div, img, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb, size, svg,
+    App, Context, Div, Entity, FocusHandle, KeyBinding, Menu, MenuItem, RenderImage, SharedString,
+    Stateful, Subscription, Window, actions, div, img, linear_color_stop, linear_gradient,
+    prelude::*, px, rgb, size, svg,
 };
 use gpui_kit::component::{ActiveTheme, Icon, IconName, ThemeMode};
 #[cfg(not(target_os = "macos"))]
@@ -13,7 +13,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::{
     about::{self, REPOSITORY},
-    branding,
+    branding, components,
     providers::ProvidersPage,
     theme::{self, DEEP_PURPLE, LAVENDER, LIGHT_BACKGROUND, VIOLET, WHITE},
 };
@@ -165,24 +165,28 @@ impl Desktop {
         let clock = clock_label(&zone);
         cx.spawn(async move |desktop, cx| {
             let pid = Pid::from_u32(std::process::id());
-            let mut system = System::new();
+            let mut system = None;
             loop {
                 let (next_system, usage) = cx
                     .background_executor()
                     .spawn(async move {
+                        let Some(mut system) = system.or_else(|| System::new().ok()) else {
+                            return (None, None);
+                        };
                         system.refresh_processes_specifics(
                             ProcessesToUpdate::Some(&[pid]),
-                            ProcessRefreshKind::new().with_cpu().with_memory(),
+                            true,
+                            ProcessRefreshKind::nothing().with_cpu().with_memory(),
                         );
                         let usage = system.process(pid).map(|process| ProcessUsage {
                             rss_mib: process.memory() / (1024 * 1024),
                             cpu_percent: process.cpu_usage(),
                         });
-                        (system, usage)
+                        (Some(system), usage)
                     })
                     .fallible()
                     .await
-                    .unwrap_or_else(|| (System::new(), None));
+                    .unwrap_or_default();
                 system = next_system;
 
                 if desktop
@@ -291,88 +295,63 @@ impl Desktop {
 
     fn header(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        div()
+        let toggle = div()
+            .id("theme-toggle")
+            .tooltip(about::tooltip(if theme.is_dark() {
+                "Switch to light theme"
+            } else {
+                "Switch to dark theme"
+            }))
+            .size(px(20.))
             .flex()
-            .flex_col()
-            .flex_none()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .on_click(cx.listener(|desktop, _, window, cx| {
+                desktop.toggle_theme(window, cx);
+            }))
+            .child(
+                svg()
+                    .path(if theme.is_dark() {
+                        "icons/sun.svg"
+                    } else {
+                        "icons/moon.svg"
+                    })
+                    .size(px(16.))
+                    .text_color(rgb(LAVENDER)),
+            );
+        let clock = div()
+            .bg(linear_gradient(
+                105.,
+                linear_color_stop(rgb(DEEP_PURPLE), 0.),
+                linear_color_stop(rgb(VIOLET), 1.),
+            ))
+            .child(components::clock_bar::render(&self.clock, toggle));
+        let brand = div()
+            .bg(rgb(WHITE))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(components::brand_bar::render(components::optional(
+                self.wordmark
+                    .clone()
+                    .map(|wordmark| img(wordmark).w(px(LOGO_WIDTH)).h(px(LOGO_HEIGHT))),
+            )));
+        let navigation = div()
+            .h(px(40.))
+            .px_5()
+            .flex()
+            .items_end()
+            .bg(theme.background)
+            .border_b_1()
+            .border_color(theme.border)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap_2()
-                    .h(px(28.))
-                    .px_5()
-                    .bg(linear_gradient(
-                        105.,
-                        linear_color_stop(rgb(DEEP_PURPLE), 0.),
-                        linear_color_stop(rgb(VIOLET), 1.),
-                    ))
-                    .text_color(rgb(LAVENDER))
-                    .text_size(px(13.))
-                    .child(self.clock.clone())
-                    .child(
-                        div()
-                            .id("theme-toggle")
-                            .tooltip(about::tooltip(if theme.is_dark() {
-                                "Switch to light theme"
-                            } else {
-                                "Switch to dark theme"
-                            }))
-                            .size(px(20.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(cx.listener(|desktop, _, window, cx| {
-                                desktop.toggle_theme(window, cx);
-                            }))
-                            .child(
-                                svg()
-                                    .path(if theme.is_dark() {
-                                        "icons/sun.svg"
-                                    } else {
-                                        "icons/moon.svg"
-                                    })
-                                    .size(px(16.))
-                                    .text_color(rgb(LAVENDER)),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(48.))
-                    .px_5()
-                    .bg(rgb(WHITE))
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .when_some(self.wordmark.clone(), |header, wordmark| {
-                        header.child(img(wordmark).w(px(LOGO_WIDTH)).h(px(LOGO_HEIGHT)))
-                    }),
-            )
-            .child(
-                div()
-                    .h(px(40.))
-                    .px_5()
-                    .flex()
-                    .items_end()
-                    .bg(theme.background)
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .child(
-                        div()
-                            .px_3()
-                            .py_2()
-                            .border_b_2()
-                            .border_color(theme.primary)
-                            .text_sm()
-                            .text_color(theme.primary)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Providers"),
-                    ),
-            )
+                    .border_b_2()
+                    .border_color(theme.primary)
+                    .text_color(theme.primary)
+                    .child(components::navigation::render()),
+            );
+        components::header::render(clock, brand, navigation)
     }
 
     fn footer(&self, compact: bool, cx: &Context<Self>) -> impl IntoElement {
@@ -381,57 +360,45 @@ impl Desktop {
         } else {
             (DEEP_PURPLE, LAVENDER)
         };
+        let support = div().flex_1().child(
+            div()
+                .id("footer-support")
+                .tooltip(about::tooltip("Support development"))
+                .flex()
+                .items_center()
+                .gap_1()
+                .w_auto()
+                .cursor_pointer()
+                .hover(Styled::underline)
+                .child(
+                    Icon::new(IconName::Heart)
+                        .size(px(12.))
+                        .text_color(rgb(text)),
+                )
+                .child("Support")
+                .on_click(|_, window, cx| about::open_support(window, cx)),
+        );
+        let version = footer_link("footer-version", self.version.clone())
+            .tooltip(about::tooltip(REPOSITORY))
+            .on_click(|_, _, cx| about::open_link(REPOSITORY, cx));
+        let about = footer_link("footer-about", "About")
+            .tooltip(about::tooltip("About InterQuota"))
+            .on_click(cx.listener(|desktop, _, window, cx| {
+                about::open_about(desktop.version.clone().into(), window, cx);
+            }));
+        let usage = div().flex_1().flex().justify_end().when(!compact, |right| {
+            right.child(self.process_usage.as_ref().map_or_else(
+                || "RAM … · CPU …".into(),
+                |usage| format!("RAM {} MiB · CPU {:.0}%", usage.rss_mib, usage.cpu_percent),
+            ))
+        });
         div()
-            .flex()
             .flex_none()
-            .items_center()
-            .h(px(32.))
-            .px_5()
             .border_t_1()
             .border_color(rgb(VIOLET))
             .bg(rgb(background))
-            .text_size(px(12.))
             .text_color(rgb(text))
-            .child(
-                div().flex_1().child(
-                    div()
-                        .id("footer-support")
-                        .tooltip(about::tooltip("Support development"))
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .w_auto()
-                        .cursor_pointer()
-                        .hover(Styled::underline)
-                        .child(
-                            Icon::new(IconName::Heart)
-                                .size(px(12.))
-                                .text_color(rgb(text)),
-                        )
-                        .child("Support")
-                        .on_click(|_, window, cx| about::open_support(window, cx)),
-                ),
-            )
-            .child("InterQuota · ")
-            .child(
-                footer_link("footer-version", self.version.clone())
-                    .tooltip(about::tooltip(REPOSITORY))
-                    .on_click(|_, _, cx| about::open_link(REPOSITORY, cx)),
-            )
-            .child(" · ")
-            .child(
-                footer_link("footer-about", "About")
-                    .tooltip(about::tooltip("About InterQuota"))
-                    .on_click(cx.listener(|desktop, _, window, cx| {
-                        about::open_about(desktop.version.clone().into(), window, cx);
-                    })),
-            )
-            .child(div().flex_1().flex().justify_end().when(!compact, |right| {
-                right.child(self.process_usage.as_ref().map_or_else(
-                    || "RAM … · CPU …".into(),
-                    |usage| format!("RAM {} MiB · CPU {:.0}%", usage.rss_mib, usage.cpu_percent),
-                ))
-            }))
+            .child(components::footer::render(support, version, about, usage))
     }
 }
 
@@ -487,9 +454,16 @@ impl Render for Desktop {
                     .child(self.menu_bar.clone()),
             )
         });
-        root.child(self.header(cx))
-            .child(div().flex_1().min_h_0().child(self.providers.clone()))
-            .child(self.footer(compact, cx))
+        root.child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(components::app_shell::render(
+                    self.header(cx),
+                    div().flex_1().min_h_0().child(self.providers.clone()),
+                    self.footer(compact, cx),
+                )),
+        )
     }
 }
 

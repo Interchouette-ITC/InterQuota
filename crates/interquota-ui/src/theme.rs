@@ -163,6 +163,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn template_colors_match_the_native_palettes() {
+        let scss = include_str!("components/_palette.scss");
+        for (palette, suffix) in [(&LIGHT, ""), (&DARK, "-dark")] {
+            for (name, value) in [
+                ("background", palette.background),
+                ("foreground", palette.foreground),
+                ("row", palette.provider_row),
+                ("muted", palette.muted_foreground),
+                ("border", palette.border),
+                ("warning", palette.warning),
+                ("primary", palette.primary),
+            ] {
+                let token = format!("${name}{suffix}: #{value:06x};");
+                assert!(scss.lines().any(|line| line == token), "missing {token}");
+            }
+        }
+    }
+
+    #[test]
     fn saved_mode_round_trips_and_ignores_unknown_values() {
         for mode in [ThemeMode::Light, ThemeMode::Dark] {
             assert_eq!(parse_mode(mode.name()), Some(mode));

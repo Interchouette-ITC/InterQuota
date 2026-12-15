@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{App, Context, Div, FocusHandle, FontWeight, Window, div, prelude::*, px, relative};
+use gpui::{App, Context, FocusHandle, FontWeight, Window, div, prelude::*, px, relative};
 use gpui_kit::component::{
     ActiveTheme,
     button::{Button, ButtonVariants},
@@ -9,6 +9,7 @@ use gpui_kit::component::{
 use interquota_core::{Account, AccountStatus, Reading, UsageWindow};
 use jiff::{Timestamp, tz::TimeZone};
 
+use crate::components;
 use crate::providers::{account_label, name, provider_icon, status_label};
 
 pub(super) type Summary = Result<Vec<(Account, Option<Reading>)>, String>;
@@ -82,7 +83,7 @@ fn remaining(window: &UsageWindow, now: i64) -> Option<u8> {
         .filter(|p| *p <= 100 && window.resets_at.is_none_or(|t| t > now))
 }
 
-fn meter(window: &UsageWindow, now: i64, cx: &App) -> Div {
+fn meter(window: &UsageWindow, now: i64, cx: &App) -> gpui::AnyElement {
     let theme = cx.theme();
     let percent = remaining(window, now);
     let reset = match window.resets_at {
@@ -95,46 +96,33 @@ fn meter(window: &UsageWindow, now: i64, cx: &App) -> Div {
         Some(11..=25) => theme.warning,
         _ => theme.primary,
     };
-    div()
-        .h(px(ROW_HEIGHT))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .justify_center()
-        .gap_1()
-        .child(
-            div()
-                .truncate()
-                .font_weight(FontWeight::MEDIUM)
-                .child(window.label.clone()),
-        )
-        .child(
-            div()
-                .h(px(5.))
-                .w_full()
-                .rounded_full()
-                .bg(theme.border)
-                .when_some(percent, |bar, p| {
-                    bar.child(
-                        div()
-                            .h_full()
-                            .rounded_full()
-                            .bg(color)
-                            .w(relative(f32::from(p) / 100.)),
-                    )
-                }),
-        )
-        .child(
-            div()
-                .flex()
-                .justify_between()
-                .text_xs()
-                .child(percent.map_or_else(|| "Unknown".into(), |p| format!("{p}% left")))
-                .child(div().text_color(theme.muted_foreground).child(reset)),
-        )
+    let bar = div()
+        .h(px(5.))
+        .w_full()
+        .rounded_full()
+        .bg(theme.border)
+        .when_some(percent, |bar, p| {
+            bar.child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(color)
+                    .w(relative(f32::from(p) / 100.)),
+            )
+        });
+    components::usage_meter::render(
+        theme.is_dark(),
+        percent.map_or_else(|| "Unknown".into(), |p| format!("{p}% left")),
+        reset,
+        div()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .child(window.label.clone()),
+        bar,
+    )
 }
 
-fn card(account: &Account, reading: Option<&Reading>, now: i64, cx: &App) -> Div {
+fn card(account: &Account, reading: Option<&Reading>, now: i64, cx: &App) -> gpui::AnyElement {
     let theme = cx.theme();
     let provider = name(account.provider);
     let label = account_label(account);
@@ -148,97 +136,59 @@ fn card(account: &Account, reading: Option<&Reading>, now: i64, cx: &App) -> Div
         ),
         (status, None) => status_label(status).to_owned(),
     };
-    div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap_2()
-        .pb_3()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .h(px(40.))
-                .child(provider_icon(account.provider, cx).size(px(34.)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .flex_1()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(provider),
-                                )
-                                .when(label != provider, |row| {
-                                    row.child(
-                                        div()
-                                            .truncate()
-                                            .text_xs()
-                                            .text_color(theme.muted_foreground)
-                                            .child(label.to_owned()),
-                                    )
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(status),
-                        ),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .rounded_lg()
-                .bg(theme.colors.list)
-                .px_3()
-                .py(px(8.))
-                .when(windows.is_empty(), |body| {
-                    body.child(
-                        div()
-                            .h(px(26.))
-                            .flex()
-                            .items_center()
-                            .text_color(theme.muted_foreground)
-                            .child("No usage recorded"),
-                    )
-                })
-                .children(windows.iter().map(|window| meter(window, now, cx))),
-        )
+    let label = (label != provider).then(|| {
+        div()
+            .truncate()
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .child(label.to_owned())
+    });
+    let identity = components::usage_identity::render(
+        theme.is_dark(),
+        provider,
+        status,
+        components::optional(label),
+    );
+    let meters = windows.iter().map(|window| meter(window, now, cx));
+    components::usage_card::render(
+        theme.is_dark(),
+        windows.is_empty(),
+        provider_icon(account.provider, cx).size(px(34.)),
+        div().min_w_0().flex_1().child(identity),
+        div().flex().flex_col().children(meters),
+    )
 }
 
 impl Render for Popup {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let now = Timestamp::now().as_second();
+        let rows = self.summary.as_deref().unwrap_or_default();
+        let cards = rows
+            .iter()
+            .map(|(account, reading)| card(account, reading.as_ref(), now, cx));
         let list = div()
             .id("usage-list")
             .flex_1()
             .min_h_0()
             .overflow_y_scrollbar()
-            .child(div().flex().flex_col().px_3().pt_3().map(|body| {
-                match &self.summary {
-                    Err(_) => body.child("Could not read saved usage."),
-                    Ok(rows) if rows.is_empty() => body.child(
-                        "Import, connect or reconnect an account in Providers to see usage here.",
-                    ),
-                    Ok(rows) => body.children(
-                        rows.iter()
-                            .map(|(account, reading)| card(account, reading.as_ref(), now, cx)),
-                    ),
-                }
-            }));
+            .child(components::usage_popup::render(
+                self.summary.is_err(),
+                rows.is_empty(),
+                div().flex().flex_col().children(cards),
+            ));
+        let footer = components::popup_footer::render(
+            Button::new("tray-quit")
+                .ghost()
+                .label("Quit")
+                .cursor_pointer()
+                .on_click(|_, _, cx| cx.quit()),
+            Button::new("tray-close")
+                .ghost()
+                .label("Close")
+                .cursor_pointer()
+                .on_click(|_, window, _| window.remove_window()),
+        );
         div()
             .size_full()
             .flex()
@@ -257,28 +207,11 @@ impl Render for Popup {
             .child(list)
             .child(
                 div()
-                    .h(px(38.))
                     .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px_1()
+                    .h(px(38.))
                     .border_t_1()
                     .border_color(theme.border)
-                    .child(
-                        Button::new("tray-quit")
-                            .ghost()
-                            .label("Quit")
-                            .cursor_pointer()
-                            .on_click(|_, _, cx| cx.quit()),
-                    )
-                    .child(
-                        Button::new("tray-close")
-                            .ghost()
-                            .label("Close")
-                            .cursor_pointer()
-                            .on_click(|_, window, _| window.remove_window()),
-                    ),
+                    .child(footer),
             )
     }
 }

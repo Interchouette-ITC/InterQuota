@@ -1,0 +1,8 @@
+<section [class.dark]="dark">
+  <header>
+    <h1>Providers</h1>
+    <p [class.mutedDark]="dark">Manage provider accounts and import local sign-ins.</p>
+  </header>
+  <div [class.absent]="!loading">Loading accounts...</div>
+  <rg-content select="list"></rg-content>
+</section>

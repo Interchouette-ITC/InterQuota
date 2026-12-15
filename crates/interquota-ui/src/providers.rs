@@ -1,6 +1,8 @@
 mod connect;
 mod identity;
 
+use crate::components;
+
 use std::{collections::HashMap, path::PathBuf};
 
 use gpui::{
@@ -191,24 +193,12 @@ impl ProvidersPage {
         .detach();
     }
 
-    fn row(&self, provider: Provider, window: &Window, cx: &Context<Self>) -> gpui::Div {
-        let width = window.viewport_size().width;
-        let theme = cx.theme();
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .min_w_0()
-            .min_h(px(68.))
-            .px(px(10.))
-            .py(px(6.))
-            .rounded(theme.radius)
-            .bg(theme.colors.list)
-            .border_1()
-            .border_color(theme.border)
-            .child(self.provider_details(provider, window, cx))
-            .child(self.row_actions(provider, width, cx))
+    fn row(&self, provider: Provider, window: &Window, cx: &Context<Self>) -> gpui::AnyElement {
+        components::provider_row::render(
+            cx.theme().is_dark(),
+            self.provider_details(provider, window, cx),
+            self.row_actions(provider, window.viewport_size().width, cx),
+        )
     }
 
     // Keep identity layout independent of the number of actions on the right.
@@ -243,64 +233,66 @@ impl ProvidersPage {
                         }
                     })
                     .min_w_0()
-                    .gap_1()
-                    .child(
+                    .child(components::provider_details::render(
                         div()
                             .truncate()
                             .text_sm()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child(name(provider)),
-                    )
-                    .child(
                         div()
                             .truncate()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
                             .child(description(provider)),
-                    ),
+                    )),
             )
             .when(!compact && !accounts.is_empty(), |details| {
                 details.child(Self::identities(provider, &accounts, window, cx))
             })
     }
 
-    fn row_actions(&self, provider: Provider, width: Pixels, cx: &Context<Self>) -> gpui::Div {
+    fn row_actions(
+        &self,
+        provider: Provider,
+        width: Pixels,
+        cx: &Context<Self>,
+    ) -> gpui::AnyElement {
         let busy = self.busy.get(&provider);
         let compact = width < px(COMPACT_ACTIONS);
-        let mut actions = div().flex().flex_none().items_center().gap_2();
         if width < px(OVERFLOW_WIDTH) {
             let loading = matches!(busy, Some(Busy::Provider(_)));
-            return actions.child(
-                action_button(format!("actions-{}", provider.slug()))
-                    .outline()
-                    .icon(IconName::Ellipsis)
-                    .accessibility_label(format!("{} actions", name(provider)))
-                    .tooltip("Provider actions")
-                    .on_click(cx.listener(move |_, _, window, cx| {
-                        Self::open_accounts(provider, window, cx);
-                    }))
-                    .loading(loading)
-                    .when(loading, Styled::cursor_default)
-                    .w(px(40.))
-                    .px_1(),
-            );
+            let menu = action_button(format!("actions-{}", provider.slug()))
+                .outline()
+                .icon(IconName::Ellipsis)
+                .accessibility_label(format!("{} actions", name(provider)))
+                .tooltip("Provider actions")
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    Self::open_accounts(provider, window, cx);
+                }))
+                .loading(loading)
+                .when(loading, Styled::cursor_default)
+                .w(px(40.))
+                .px_1();
+            return components::provider_actions::render(false, [menu.into_any_element()]);
         }
-        for (action, button) in provider_buttons(provider, compact) {
+        let buttons = provider_buttons(provider, compact).map(|(action, button)| {
             let loading = busy == Some(&Busy::Provider(action));
-            actions = actions.child(
-                button
-                    .loading(loading)
-                    .when(loading, Styled::cursor_default)
-                    .on_click(cx.listener(move |page, _, window, cx| {
-                        page.start(provider, action, window, cx);
-                    })),
-            );
-        }
-        // Kimi has no Connect action. Reserve its column to align Import local.
-        if !provider.can_connect() {
-            actions = actions.child(div().flex_none().w(action_width(compact)));
-        }
-        actions
+            button
+                .loading(loading)
+                .when(loading, Styled::cursor_default)
+                .on_click(cx.listener(move |page, _, window, cx| {
+                    page.start(provider, action, window, cx);
+                }))
+                .into_any_element()
+        });
+        // Kimi still reserves the Connect column to align Import local.
+        let spacer = (!provider.can_connect()).then(|| {
+            div()
+                .flex_none()
+                .w(action_width(compact))
+                .into_any_element()
+        });
+        components::provider_actions::render(false, buttons.chain(spacer))
     }
 
     fn start(
@@ -369,7 +361,7 @@ impl ProvidersPage {
                     profiles.child(div().flex_none().h(px(32.)).w(px(1.)).bg(cx.theme().border));
             }
             profiles = profiles.child(if avatar_only {
-                identity::avatar(account)
+                identity::avatar(account).into_any_element()
             } else {
                 identity::identity(account, row_label(account, accounts), cx)
             });
@@ -377,14 +369,7 @@ impl ProvidersPage {
         if accounts.len() > visible {
             let more = format!("+{}", accounts.len() - visible);
             hints.push(more.clone());
-            profiles = profiles.child(
-                div()
-                    .flex_none()
-                    .text_sm()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(cx.theme().primary)
-                    .child(more),
-            );
+            profiles = profiles.child(components::account_summary::render(theme.is_dark(), more));
         }
         let tooltip = if let [account] = accounts {
             format!("Manage {}", account_label(account))
@@ -412,42 +397,33 @@ impl ProvidersPage {
             let busy = state.busy.get(&provider);
             let viewport = window.viewport_size();
             let stacked = viewport.width < px(580.);
-            let mut list = div().flex().flex_col().gap_2().py_1();
-            if accounts.is_empty() {
-                list = list.child(
-                    div()
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("No saved accounts"),
-                );
-            }
-            for account in &accounts {
-                list = list.child(account_dialog_row(account, &page, busy, stacked, cx));
-            }
-            let mut footer = div()
-                .flex()
-                .flex_wrap()
-                .justify_end()
-                .gap_2()
-                .pt_3()
-                .border_t_1()
-                .border_color(cx.theme().border);
-            for (action, button) in provider_buttons(provider, false) {
+            let rows = accounts
+                .iter()
+                .map(|account| account_dialog_row(account, &page, busy, stacked, cx));
+            let list = components::accounts_dialog::render(
+                cx.theme().is_dark(),
+                accounts.is_empty(),
+                div().flex().flex_col().gap_2().children(rows),
+            );
+            let buttons = provider_buttons(provider, false).map(|(action, button)| {
                 let page = page.clone();
                 let loading = busy == Some(&Busy::Provider(action));
-                footer = footer.child(
-                    button
-                        .loading(loading)
-                        .when(loading, Styled::cursor_default)
-                        .on_click(move |_, window, cx| {
-                            if let Some(page) = page.upgrade() {
-                                page.update(cx, |page, cx| {
-                                    page.start(provider, action, window, cx);
-                                });
-                            }
-                        }),
-                );
-            }
+                button
+                    .loading(loading)
+                    .when(loading, Styled::cursor_default)
+                    .on_click(move |_, window, cx| {
+                        if let Some(page) = page.upgrade() {
+                            page.update(cx, |page, cx| {
+                                page.start(provider, action, window, cx);
+                            });
+                        }
+                    })
+                    .into_any_element()
+            });
+            let footer = div()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .child(components::provider_actions::render(true, buttons));
             dialog
                 .centered()
                 .title(format!("{} accounts", name(provider)))
@@ -580,7 +556,7 @@ fn provider_buttons(
                 .outline(),
         )
     });
-    [import, connect].into_iter().flatten()
+    import.into_iter().chain(connect)
 }
 
 fn account_dialog_row(
@@ -589,59 +565,29 @@ fn account_dialog_row(
     busy: Option<&Busy>,
     stacked: bool,
     cx: &App,
-) -> gpui::Div {
-    div()
+) -> gpui::AnyElement {
+    let details = components::account_info::render(
+        cx.theme().is_dark(),
+        account.status != AccountStatus::Ready,
+        account_label(account),
+        account_detail(account),
+    );
+    let profile = div()
+        .when(!stacked, Styled::flex_1)
+        .min_w_0()
         .flex()
         .gap_3()
-        .py_2()
-        .map(|row| {
-            if stacked {
-                row.flex_col()
-            } else {
-                row.items_center()
-            }
-        })
-        .child(
-            div()
-                .when(!stacked, Styled::flex_1)
-                .min_w_0()
-                .flex()
-                .gap_3()
-                .items_center()
-                .child(identity::avatar(account))
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(account_label(account).to_owned()),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if account.status == AccountStatus::Ready {
-                                    cx.theme().muted_foreground
-                                } else {
-                                    cx.theme().warning
-                                })
-                                .child(account_detail(account)),
-                        ),
-                ),
-        )
-        .child(account_buttons(account, page, busy))
+        .items_center()
+        .child(identity::avatar(account))
+        .child(div().min_w_0().flex_1().child(details));
+    components::account_row::render(stacked, profile, account_buttons(account, page, busy))
 }
 
 fn account_buttons(
     account: &Account,
     page: &gpui::WeakEntity<ProvidersPage>,
     busy: Option<&Busy>,
-) -> gpui::Div {
+) -> gpui::AnyElement {
     let provider = account.provider;
     let id = account.id.clone();
     let refreshing =
@@ -662,58 +608,44 @@ fn account_buttons(
         AccountSource::Connected => "Remove this account and its saved sign-in from InterQuota.",
         AccountSource::Imported => "Remove this account from InterQuota.",
     };
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .gap_2()
-        .justify_end()
-        .child(
-            action_button(format!("refresh-{id}"))
-                .outline()
-                .loading(refreshing)
-                .when(refreshing, Styled::cursor_default)
-                .label(if reconnect { "Reconnect" } else { "Refresh" })
-                .on_click(move |_, window, cx| {
-                    if let Some(page) = refresh.upgrade() {
-                        page.update(cx, |page, cx| {
-                            if reconnect {
-                                page.connect(provider, window, cx);
-                            } else {
-                                page.account_job(
-                                    provider,
-                                    AccountAction::Refresh,
-                                    refresh_id.clone(),
-                                    window,
-                                    cx,
-                                );
-                            }
-                        });
-                    }
-                }),
-        )
-        .child(
-            action_button(format!("disconnect-{id}"))
-                .outline()
-                .loading(removing)
-                .when(removing, Styled::cursor_default)
-                .label(remove_label)
-                .accessibility_label(format!("{remove_label} {}", account_label(account)))
-                .tooltip(remove_hint)
-                .on_click(move |_, window, cx| {
-                    if let Some(page) = disconnect.upgrade() {
-                        page.update(cx, |page, cx| {
+    components::account_actions::render(
+        action_button(format!("refresh-{id}"))
+            .outline()
+            .loading(refreshing)
+            .when(refreshing, Styled::cursor_default)
+            .label(if reconnect { "Reconnect" } else { "Refresh" })
+            .on_click(move |_, window, cx| {
+                if let Some(page) = refresh.upgrade() {
+                    page.update(cx, |page, cx| {
+                        if reconnect {
+                            page.connect(provider, window, cx);
+                        } else {
                             page.account_job(
                                 provider,
-                                AccountAction::Remove,
-                                id.clone(),
+                                AccountAction::Refresh,
+                                refresh_id.clone(),
                                 window,
                                 cx,
                             );
-                        });
-                    }
-                }),
-        )
+                        }
+                    });
+                }
+            }),
+        action_button(format!("disconnect-{id}"))
+            .outline()
+            .loading(removing)
+            .when(removing, Styled::cursor_default)
+            .label(remove_label)
+            .accessibility_label(format!("{remove_label} {}", account_label(account)))
+            .tooltip(remove_hint)
+            .on_click(move |_, window, cx| {
+                if let Some(page) = disconnect.upgrade() {
+                    page.update(cx, |page, cx| {
+                        page.account_job(provider, AccountAction::Remove, id.clone(), window, cx);
+                    });
+                }
+            }),
+    )
 }
 
 fn can_disconnect(account: &Account) -> bool {
@@ -839,45 +771,13 @@ impl Render for ProvidersPage {
             .into_iter()
             .map(|provider| self.row(provider, window, cx))
             .collect();
-        let theme = cx.theme();
-        let mut page = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .p_6()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_x_3()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .child("Providers"),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
-                            .child("Manage provider accounts and import local sign-ins."),
-                    ),
-            );
-        if self.loading {
-            page = page.child("Loading accounts...");
-        }
-        page.child(
-            div()
-                .id("providers-list")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scrollbar()
-                .child(div().flex().flex_col().gap_2().pr_3().children(rows)),
-        )
+        let list = div()
+            .id("providers-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scrollbar()
+            .child(div().flex().flex_col().gap_2().pr_3().children(rows));
+        components::providers_page::render(cx.theme().is_dark(), self.loading, list)
     }
 }
 

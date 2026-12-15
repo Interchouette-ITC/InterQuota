@@ -64,10 +64,7 @@ async fn serve(
     scale: Option<f32>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let notifier = Notifier::new(requests, scale)?;
-    let conn = Builder::session()?
-        .serve_at(ITEM, notifier)?
-        .build()
-        .await?;
+    let conn = Builder::session().serve_at(ITEM, notifier).build().await?;
     let watcher = Proxy::new(&conn, WATCHER, "/StatusNotifierWatcher", WATCHER).await?;
     let mut owners = watcher.receive_owner_changed().await?;
     let mut hosts = watcher

@@ -1,5 +1,6 @@
 mod about;
 mod branding;
+mod components;
 mod desktop;
 mod instance_lock;
 mod providers;

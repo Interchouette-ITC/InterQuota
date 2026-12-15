@@ -3,9 +3,9 @@
 use std::{cell::RefCell, sync::Arc};
 
 use gpui::{
-    AnyView, App, ElementId, FontWeight, HighlightStyle, InteractiveText, IntoElement,
-    ParentElement, RenderImage, SharedString, Styled, StyledText, UnderlineStyle, Window, div, img,
-    prelude::*, px, svg,
+    AnyView, App, ElementId, HighlightStyle, InteractiveText, IntoElement, ParentElement,
+    RenderImage, SharedString, Styled, StyledText, UnderlineStyle, Window, div, img, prelude::*,
+    px, svg,
 };
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, WindowExt,
@@ -13,10 +13,9 @@ use gpui_kit::component::{
     tooltip::Tooltip,
 };
 
-use crate::branding;
+use crate::{branding, components};
 
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
-const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 
 const INTERCHOUETTE: &str = "https://interchouette.net";
 
@@ -117,88 +116,51 @@ pub fn open_link(url: &str, cx: &App) {
 /// Shows build information, acknowledgments and project links.
 pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, window, cx| {
-        let build_mode = if cfg!(debug_assertions) {
-            "Development"
-        } else {
-            "Release"
-        };
-        let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
-        let narrow = window.viewport_size().width < px(492.);
-        let dialog = dialog.centered().title("About InterQuota").w(px(460.));
-        dialog.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .text_sm()
-                .child(
-                    section()
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::BOLD)
-                                .child("InterQuota"),
-                        )
-                        .child(linked_text(
-                            "about-description",
-                            "Native desktop app for reading coding-agent quotas and usage across \
+        let links = components::about_links::render(
+            window.viewport_size().width < px(492.),
+            Button::new("about-source")
+                .outline()
+                .icon(IconName::Github)
+                .label("Source code")
+                .tooltip(REPOSITORY)
+                .cursor_pointer()
+                .on_click(|_, _, cx| open_link(REPOSITORY, cx)),
+            Button::new("about-support")
+                .primary()
+                .icon(IconName::Heart)
+                .label("Support dev")
+                .tooltip("Support development")
+                .cursor_pointer()
+                .on_click(|_, window, cx| {
+                    window.close_dialog(cx);
+                    open_support(window, cx);
+                }),
+            Button::new("about-interchouette")
+                .outline()
+                .tooltip(INTERCHOUETTE)
+                .cursor_pointer()
+                .child(owl(window))
+                .child("Interchouette")
+                .on_click(|_, _, cx| open_link(INTERCHOUETTE, cx)),
+        );
+        dialog
+            .centered()
+            .title("About InterQuota")
+            .w(px(460.))
+            .child(components::about_dialog::render(
+                cx.theme().is_dark(),
+                &version,
+                linked_text(
+                    "about-description",
+                    "Native desktop app for reading coding-agent quotas and usage across \
                              providers. Development by Interchouette.",
-                            &[("Interchouette", INTERCHOUETTE)],
-                            cx,
-                        )),
-                )
-                .child(
-                    section()
-                        .child(row("Version", version.clone(), cx))
-                        .child(row("Build mode", build_mode.into(), cx))
-                        .child(row("Platform", platform.into(), cx))
-                        .child(row("License", LICENSE.into(), cx)),
-                )
-                .child(
-                    section()
-                        .child(heading("Technical stack"))
-                        .child(linked_text("about-stack", STACK, &[GPUI_KIT, GPUI], cx))
-                        .child("Core: Rust provider readers and shared services")
-                        .child("Interfaces: desktop app, CLI, and MCP server"),
-                )
-                .child(acknowledgments(cx))
-                .child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .when(narrow, |links| links.flex_col().gap_2())
-                        .child(
-                            Button::new("about-source")
-                                .outline()
-                                .icon(IconName::Github)
-                                .label("Source code")
-                                .tooltip(REPOSITORY)
-                                .cursor_pointer()
-                                .on_click(|_, _, cx| open_link(REPOSITORY, cx)),
-                        )
-                        .child(
-                            Button::new("about-support")
-                                .primary()
-                                .icon(IconName::Heart)
-                                .label("Support dev")
-                                .tooltip("Support development")
-                                .cursor_pointer()
-                                .on_click(|_, window, cx| {
-                                    window.close_dialog(cx);
-                                    open_support(window, cx);
-                                }),
-                        )
-                        .child(
-                            Button::new("about-interchouette")
-                                .outline()
-                                .tooltip(INTERCHOUETTE)
-                                .cursor_pointer()
-                                .child(owl(window))
-                                .child("Interchouette")
-                                .on_click(|_, _, cx| open_link(INTERCHOUETTE, cx)),
-                        ),
+                    &[("Interchouette", INTERCHOUETTE)],
+                    cx,
                 ),
-        )
+                linked_text("about-stack", STACK, &[GPUI_KIT, GPUI], cx),
+                acknowledgments(cx),
+                links,
+            ))
     });
 }
 
@@ -206,14 +168,12 @@ pub fn open_about(version: SharedString, window: &mut Window, cx: &mut App) {
 pub fn open_support(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, |dialog, window, cx| {
         let narrow = window.viewport_size().width < px(575.);
-        let cards = SUPPORT_LINKS.iter().map(|&(label, url, icon)| {
+        let [coffee, paypal, revolut] = SUPPORT_LINKS.map(|(label, url, icon)| {
             div()
                 .id(label)
                 .when(!narrow, Styled::flex_1)
                 .flex()
                 .flex_col()
-                .gap_1()
-                .p_3()
                 .rounded(cx.theme().radius)
                 .border_1()
                 .border_color(cx.theme().border)
@@ -222,25 +182,14 @@ pub fn open_support(window: &mut Window, cx: &mut App) {
                 .hover(|card| card.border_color(cx.theme().primary))
                 .tooltip(tooltip(url))
                 .on_click(move |_, _, cx| open_link(url, cx))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            svg()
-                                .data(icon)
-                                .size(px(16.))
-                                .text_color(cx.theme().primary),
-                        )
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(label)),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("Open in browser"),
-                )
+                .child(components::support_card::render(
+                    cx.theme().is_dark(),
+                    label,
+                    svg()
+                        .data(icon)
+                        .size(px(16.))
+                        .text_color(cx.theme().primary),
+                ))
         });
         let title = div()
             .flex()
@@ -248,44 +197,23 @@ pub fn open_support(window: &mut Window, cx: &mut App) {
             .gap_2()
             .child(Icon::new(IconName::Heart).text_color(cx.theme().primary))
             .child("Support");
-        dialog.centered().title(title).w(px(560.)).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .text_sm()
-                .child(
-                    section()
-                        .child(heading("Why support InterQuota?"))
-                        .child(linked_text(
-                            "support-author",
-                            BUILT_BY,
-                            &[("Interchouette", INTERCHOUETTE)],
-                            cx,
-                        ))
-                        .child(bullet(
-                            "Provider integrations (maintenance, testing, API changes)",
-                        ))
-                        .child(bullet("Builds, signing, and releases for five platforms"))
-                        .child(bullet(
-                            "Continued product development (desktop app, CLI, MCP server)",
-                        ))
-                        .child(muted(
-                            "Backing development keeps the tool maintained and speeds the \
-                             roadmap. Support is entirely optional: the app stays fully usable without it.",
-                            cx,
-                        )),
-                )
-                .child(
-                    section()
-                        .child(heading("Support now"))
-                        .child(muted(
-                            "One-time or recurring contributions while the project is in active development.",
-                            cx,
-                        ))
-                        .child(div().flex().gap_3().pt_1().when(narrow, Styled::flex_col).children(cards)),
+        dialog
+            .centered()
+            .title(title)
+            .w(px(560.))
+            .child(components::support_dialog::render(
+                cx.theme().is_dark(),
+                narrow,
+                linked_text(
+                    "support-author",
+                    BUILT_BY,
+                    &[("Interchouette", INTERCHOUETTE)],
+                    cx,
                 ),
-        )
+                coffee,
+                paypal,
+                revolut,
+            ))
     });
 }
 
@@ -333,9 +261,8 @@ fn linked_text(
 }
 
 fn acknowledgments(cx: &App) -> impl IntoElement {
-    section()
-        .child(heading("Open source acknowledgments"))
-        .child(linked_text(
+    components::acknowledgments::render(
+        linked_text(
             "about-icons",
             ICONS,
             &[
@@ -343,8 +270,8 @@ fn acknowledgments(cx: &App) -> impl IntoElement {
                 ("Simple Icons", "https://simpleicons.org"),
             ],
             cx,
-        ))
-        .child(linked_text(
+        ),
+        linked_text(
             "about-libraries",
             LIBRARIES,
             &[
@@ -357,35 +284,6 @@ fn acknowledgments(cx: &App) -> impl IntoElement {
                 ("sysinfo", "https://github.com/GuillaumeGomez/sysinfo"),
             ],
             cx,
-        ))
-}
-
-fn section() -> gpui::Div {
-    div().flex().flex_col().gap_1p5()
-}
-
-fn heading(text: &'static str) -> impl IntoElement {
-    div().font_weight(FontWeight::SEMIBOLD).child(text)
-}
-
-fn muted(text: &'static str, cx: &App) -> impl IntoElement {
-    div().text_color(cx.theme().muted_foreground).child(text)
-}
-
-fn bullet(text: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .gap_2()
-        .pl_1()
-        .child("•")
-        .child(div().flex_1().min_w_0().child(text))
-}
-
-fn row(key: &'static str, value: SharedString, cx: &App) -> impl IntoElement {
-    div()
-        .flex()
-        .justify_between()
-        .gap_4()
-        .child(div().text_color(cx.theme().muted_foreground).child(key))
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+        ),
+    )
 }

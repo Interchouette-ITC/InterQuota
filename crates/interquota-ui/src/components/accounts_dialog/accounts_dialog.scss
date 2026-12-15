@@ -1,0 +1,5 @@
+@use "src/components/palette" as *;
+
+:host { padding: 4px 0; }
+p { font-size: 14px; color: $muted; }
+.dark { color: $muted-dark; }
