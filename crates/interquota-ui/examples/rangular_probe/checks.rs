@@ -16,7 +16,7 @@ fn native_controls_project_into_the_apps_gpui_runtime() {
 
 #[test]
 fn unsupported_lengths_are_distinct_from_an_empty_meter() {
-    assert_eq!(parse_style_length("35vw"), None);
+    assert_eq!(parse_style_length("35invalid"), None);
     assert_eq!(parse_style_length("0"), Some(StyleLength::Px(0.)));
     assert_eq!(parse_style_length("50%"), Some(StyleLength::Relative(0.5)));
     assert_eq!(parse_style_length("1.5em"), Some(StyleLength::Px(24.)));
