@@ -22,16 +22,18 @@ keyring.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
 num-traits.workspace = true
-log = "0.4"
+log = "0.4.35"
 sha2 = "0.11.3"
 getrandom = "0.4.4"
 aes = "0.9.4"
+
+[target.'cfg(not(windows))'.dependencies]
 cbc = { version = "0.2.1", features = ["alloc"] }
 pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
 sha1 = { version = "0.11.0", default-features = false }
 
 [target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
-secret-service = { version = "5.2.0", features = ["crypto-rust"] }
+secret-service = { version = "6.0.0", features = ["crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
@@ -39,6 +41,9 @@ keyring-core = "1.1.0"
 windows-dpapi = "0.2.0"
 
 [dev-dependencies]
+cbc = { version = "0.2.1", features = ["alloc"] }
+pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.11.0", default-features = false }
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
 tokio = { workspace = true, features = ["rt"] }
 keyring-core = "1.1.0"

@@ -15,9 +15,9 @@ rangular-build = "1.2.1"
 [dependencies]
 rangular = { version = "1.2.1", features = ["gpui"] }
 gpui = "0.3.0"
-log = "0.4"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = [
+log = "0.4.35"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = [
   "registry",
 ] }
 tokio = { workspace = true, features = ["sync"] }
@@ -39,10 +39,10 @@ gpui-kit = { version = "1.0.0", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "6.6.0"
+zbus = "6.7.0"
 futures-lite = "2.7.0"
-raw-window-handle = "0.6"
-x11rb = { version = "0.14", features = ["randr"] }
+raw-window-handle = "0.6.2"
+x11rb = { version = "0.14.0", features = ["randr"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.28.0", default-features = false }

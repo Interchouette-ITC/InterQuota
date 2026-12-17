@@ -23,10 +23,10 @@ repository = "https://github.com/Interchouette-ITC/InterQuota"
 [workspace.dependencies]
 interquota-core = { path = "crates/interquota-core" }
 interquota-mcp = { path = "crates/interquota-mcp" }
-anyhow = "1.0.100"
-axum = "0.8.8"
-clap = { version = "4.5.53", features = ["derive"] }
-clap_complete = "4.5.61"
+anyhow = "1.0.105"
+axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 base64 = "0.23.1"

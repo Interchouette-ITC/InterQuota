@@ -3491,6 +3491,7 @@ fn mistral_oidc_json() -> Value {
     })
 }
 
+#[cfg(not(any(target_os = "macos", windows)))]
 fn mistral_desktop_v2_oidc_json() -> Value {
     json!({
         "version": 2,
