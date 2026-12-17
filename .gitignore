@@ -3,8 +3,6 @@
 /dist/
 /docs/api-rust/
 /docs-dev/
-.cursor/*
-!.cursor/skills/
-!.cursor/skills/**
+.cursor/
 *.log
 .DS_Store
