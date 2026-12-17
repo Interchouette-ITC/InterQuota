@@ -3623,7 +3623,7 @@ async fn mistral_reads_oidc_token_file_store_and_regional_api_base() {
 }
 
 #[tokio::test]
-async fn mistral_keeps_plan_when_budget_is_forbidden() {
+async fn mistral_budget_failure_does_not_publish_empty_ready_usage() {
     let mut fixture = Fixture::new();
     mistral_whoami(&mut fixture);
     fixture.files.items.insert(
@@ -3642,10 +3642,12 @@ async fn mistral_keeps_plan_when_budget_is_forbidden() {
             challenge: false,
         },
     );
-    let usage = fixture.read(Provider::Mistral).await;
-    assert_eq!(usage.plan.as_deref(), Some("Free"));
-    assert_eq!(usage.windows, []);
-    assert_eq!(usage.note.as_deref(), Some("Usage budget unavailable"));
+    let error = local_reader(Provider::Mistral)
+        .unwrap()
+        .read(&fixture.context())
+        .await
+        .unwrap_err();
+    assert_eq!(error.status, AccountStatus::Unauthorized);
 }
 
 #[tokio::test]
@@ -3751,7 +3753,7 @@ async fn mistral_expired_cli_does_not_block_desktop_import() {
     let reader = local_reader(Provider::Mistral).unwrap();
     let context = fixture.context();
     let sessions = reader.scan(&context).unwrap();
-    assert_eq!(sessions.len(), 1);
+    assert!(!sessions.is_empty());
     assert!(
         sessions[0]
             .as_ref()

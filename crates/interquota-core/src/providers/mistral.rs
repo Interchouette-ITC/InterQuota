@@ -24,20 +24,14 @@ impl LocalProvider for Reader {
 
     fn scan<'a>(&self, context: &'a ReaderContext<'a>) -> Result<LocalSessions<'a>, ReadError> {
         let cli = cli_session(context);
-        match (cli, desktop::session(context)) {
+        let desktop = desktop::session(context);
+        match (cli, desktop) {
             (Err(error), None) => Err(error),
-            // Missing or already-expired CLI must not block a usable Desktop session.
-            // CLI and Desktop often share one account id, so an Expired CLI session
-            // would otherwise win the import and hide Desktop.
-            (Err(error), Some(desktop))
-                if matches!(
-                    error.status,
-                    AccountStatus::Missing | AccountStatus::Expired | AccountStatus::Unauthorized
-                ) =>
-            {
-                Ok(vec![desktop])
-            }
-            (cli, desktop) => Ok(std::iter::once(cli).chain(desktop).collect()),
+            // Prefer a usable Desktop session over a CLI discovery error so refresh
+            // and import can still fetch usage, while keeping the CLI diagnostic.
+            (Err(error), Some(Ok(desktop))) => Ok(vec![Ok(desktop), Err(error)]),
+            (Err(error), Some(Err(desktop_error))) => Ok(vec![Err(error), Err(desktop_error)]),
+            (Ok(cli), desktop) => Ok(std::iter::once(Ok(cli)).chain(desktop).collect()),
         }
     }
 }
@@ -49,7 +43,7 @@ fn cli_session<'a>(context: &'a ReaderContext<'a>) -> Result<LocalSession<'a>, R
         Err(error)
             if matches!(
                 error.status,
-                AccountStatus::Expired | AccountStatus::Unauthorized
+                AccountStatus::Expired | AccountStatus::Unauthorized | AccountStatus::Unavailable
             ) =>
         {
             match api_key_session(context) {
@@ -75,38 +69,43 @@ fn oidc_cli_session<'a>(
             "Vibe login has expired",
         ));
     }
-    let whoami = whoami_payload(context);
-    Ok(Some(session_from_oidc(
-        context,
-        tokens,
-        "Vibe CLI",
-        whoami.as_ref(),
-    )?))
+    Ok(Some(session_from_oidc(context, tokens, "Vibe CLI")?))
 }
 
 fn read_oidc_bundle(context: &ReaderContext<'_>) -> Result<Option<Vec<u8>>, ReadError> {
+    let mut unavailable = None;
     for service in OIDC_KEYRING_SERVICES {
-        if let Some(bytes) = context.external.lookup(service, OIDC_ENTRY)? {
-            return Ok(Some(bytes));
+        match context.external.lookup(service, OIDC_ENTRY) {
+            Ok(Some(bytes)) => return Ok(Some(bytes)),
+            Ok(None) => {}
+            Err(error) if error.status == AccountStatus::Unavailable => {
+                unavailable.get_or_insert(error);
+            }
+            Err(error) => return Err(error),
         }
     }
     let path = context.locations.vibe.join("oidc_tokens.json");
-    let Some(bytes) = context.files.read(&path)? else {
-        return Ok(None);
-    };
-    let store: Value = serde_json::from_slice(&bytes).map_err(|_| {
-        ReadError::new(
-            AccountStatus::InvalidData,
-            "Vibe OIDC token store is invalid JSON",
-        )
-    })?;
-    let entry = store
-        .get("entries")
-        .and_then(|entries| entries.get(OIDC_ENTRY))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    Ok(entry.map(|value| value.as_bytes().to_vec()))
+    if let Some(bytes) = context.files.read(&path)? {
+        let store: Value = serde_json::from_slice(&bytes).map_err(|_| {
+            ReadError::new(
+                AccountStatus::InvalidData,
+                "Vibe OIDC token store is invalid JSON",
+            )
+        })?;
+        let entry = store
+            .get("entries")
+            .and_then(|entries| entries.get(OIDC_ENTRY))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        if let Some(value) = entry {
+            return Ok(Some(value.as_bytes().to_vec()));
+        }
+    }
+    if let Some(error) = unavailable {
+        return Err(error);
+    }
+    Ok(None)
 }
 
 fn api_key_session<'a>(context: &'a ReaderContext<'a>) -> Result<LocalSession<'a>, ReadError> {
@@ -114,26 +113,10 @@ fn api_key_session<'a>(context: &'a ReaderContext<'a>) -> Result<LocalSession<'a
         AccountStatus::Missing,
         "Vibe login is absent",
     ))?;
-    let whoami = whoami_payload(context);
-    let organization = whoami
-        .as_ref()
-        .and_then(|payload| text(payload, &["organization_id"]));
-    let workspace = whoami
-        .as_ref()
-        .and_then(|payload| text(payload, &["workspace_id"]));
-    let organization_name = whoami
-        .as_ref()
-        .and_then(|payload| text(payload, &["organization_name"]));
-    let api_base = api_base_from(whoami.as_ref());
-    let id = account_id_for(
-        organization.as_deref(),
-        workspace.as_deref(),
-        Some(key.as_str()),
-    );
-    let label = organization_name.map_or_else(
-        || format!("Vibe CLI · {}", super::short_scope(&id)),
-        |name| format!("Vibe CLI · {name}"),
-    );
+    // API keys carry no tenant proof; do not bind account identity to whoami cache.
+    let api_base = DEFAULT_API_BASE.to_owned();
+    let id = account_id_for(None, None, Some(key.as_str()));
+    let label = format!("Vibe CLI · {}", super::short_scope(&id));
     let auth = Auth::ApiKey { key };
     Ok(LocalSession::new(id, label, async move {
         fetch_usage(context, &auth, &api_base, None).await
@@ -146,21 +129,32 @@ fn read_api_key(context: &ReaderContext<'_>) -> Result<Option<String>, ReadError
     {
         return Ok(Some(key));
     }
+    let mut unavailable = None;
     for service in API_KEY_KEYRING_SERVICES {
-        if let Some(bytes) = context.external.lookup(service, API_KEY_ENTRY)? {
-            let key = String::from_utf8(bytes)
-                .map_err(|_| {
-                    ReadError::new(
-                        AccountStatus::InvalidData,
-                        "Vibe API key is not valid UTF-8",
-                    )
-                })?
-                .trim()
-                .to_owned();
-            if !key.is_empty() {
-                return Ok(Some(key));
+        match context.external.lookup(service, API_KEY_ENTRY) {
+            Ok(Some(bytes)) => {
+                let key = String::from_utf8(bytes)
+                    .map_err(|_| {
+                        ReadError::new(
+                            AccountStatus::InvalidData,
+                            "Vibe API key is not valid UTF-8",
+                        )
+                    })?
+                    .trim()
+                    .to_owned();
+                if !key.is_empty() {
+                    return Ok(Some(key));
+                }
             }
+            Ok(None) => {}
+            Err(error) if error.status == AccountStatus::Unavailable => {
+                unavailable.get_or_insert(error);
+            }
+            Err(error) => return Err(error),
         }
+    }
+    if let Some(error) = unavailable {
+        return Err(error);
     }
     Ok(None)
 }
@@ -253,7 +247,6 @@ fn session_from_oidc<'a>(
     context: &'a ReaderContext<'a>,
     tokens: OidcTokens,
     source: &'static str,
-    whoami: Option<&Value>,
 ) -> Result<LocalSession<'a>, ReadError> {
     if token_expired(tokens.expires_at, context) {
         return Err(ReadError::new(
@@ -261,16 +254,21 @@ fn session_from_oidc<'a>(
             "Vibe login has expired",
         ));
     }
-    let organization = tokens
-        .organization_id
-        .clone()
-        .or_else(|| whoami.and_then(|payload| text(payload, &["organization_id"])));
-    let workspace = tokens
-        .workspace_id
-        .clone()
-        .or_else(|| whoami.and_then(|payload| text(payload, &["workspace_id"])));
-    let organization_name = whoami.and_then(|payload| text(payload, &["organization_name"]));
-    let api_base = api_base_from(whoami);
+    let whoami = matching_whoami(
+        context,
+        tokens.organization_id.as_deref(),
+        tokens.workspace_id.as_deref(),
+    );
+    let organization = tokens.organization_id.clone();
+    let workspace = tokens.workspace_id.clone().or_else(|| {
+        whoami
+            .as_ref()
+            .and_then(|payload| text(payload, &["workspace_id"]))
+    });
+    let organization_name = whoami
+        .as_ref()
+        .and_then(|payload| text(payload, &["organization_name"]));
+    let api_base = api_base_from(whoami.as_ref());
     let identity = organization
         .as_deref()
         .or(tokens.subject.as_deref())
@@ -281,6 +279,7 @@ fn session_from_oidc<'a>(
         |name| format!("{source} · {name}"),
     );
     let plan = whoami
+        .as_ref()
         .and_then(|payload| text(payload, &["plan_name"]))
         .and_then(|name| plan_title(&name));
     let auth = Auth::Oidc {
@@ -298,7 +297,13 @@ fn token_expired(expires_at: Option<i64>, context: &ReaderContext<'_>) -> bool {
     expires_at.is_some_and(|expiry| expiry <= context.clock.unix_seconds())
 }
 
-fn whoami_payload(context: &ReaderContext<'_>) -> Option<Value> {
+/// Returns whoami cache metadata only when it matches the credential tenant.
+fn matching_whoami(
+    context: &ReaderContext<'_>,
+    organization: Option<&str>,
+    workspace: Option<&str>,
+) -> Option<Value> {
+    let organization = organization.filter(|value| !value.is_empty())?;
     let bytes = context
         .files
         .read(&context.locations.vibe.join("whoami_cache.json"))
@@ -307,19 +312,47 @@ fn whoami_payload(context: &ReaderContext<'_>) -> Option<Value> {
     let root: Value = serde_json::from_slice(&bytes).ok()?;
     let object = root.as_object()?;
     object.values().find_map(|entry| {
-        entry
+        let payload = entry
             .get("payload")
             .cloned()
             .filter(Value::is_object)
-            .or_else(|| entry.as_object().map(|_| entry.clone()))
+            .or_else(|| entry.as_object().map(|_| entry.clone()))?;
+        let cached_org = text(&payload, &["organization_id"])?;
+        if cached_org != organization {
+            return None;
+        }
+        if let Some(wanted) = workspace.filter(|value| !value.is_empty()) {
+            let cached_workspace = text(&payload, &["workspace_id"])?;
+            if cached_workspace != wanted {
+                return None;
+            }
+        }
+        Some(payload)
     })
 }
 
 fn api_base_from(whoami: Option<&Value>) -> String {
     whoami
         .and_then(|payload| text(payload, &["api_base"]))
-        .filter(|base| base.starts_with("https://"))
+        .and_then(|base| approved_api_base(&base))
         .unwrap_or_else(|| DEFAULT_API_BASE.to_owned())
+}
+
+/// Accepts only known Mistral billing origins from local cache metadata.
+fn approved_api_base(candidate: &str) -> Option<String> {
+    let rest = candidate.trim().strip_prefix("https://")?;
+    if rest.contains('@') {
+        return None;
+    }
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()?
+        .trim()
+        .to_ascii_lowercase();
+    match host.as_str() {
+        "api.mistral.ai" | "api.eu.mistral.ai" => Some(format!("https://{host}")),
+        _ => None,
+    }
 }
 
 fn account_id_for(
@@ -390,13 +423,8 @@ async fn fetch_usage(
             }
             Ok(usage)
         }
-        (Ok(_), Err(error)) => {
-            log::debug!("Mistral budget unavailable; keeping plan: {error}");
-            let mut usage = ProviderUsage::new(None, Vec::new()).with_plan(plan);
-            usage.note = Some("Usage budget unavailable".to_owned());
-            Ok(usage)
-        }
-        (Err(error), Err(_)) => Err(error),
+        // Keep the previous budget reading instead of publishing an empty Ready row.
+        (Ok(_), Err(error)) | (Err(error), Err(_)) => Err(error),
     }
 }
 
@@ -456,9 +484,7 @@ fn plan_title(name: &str) -> Option<String> {
 /// Vibe Desktop keeps its OIDC session in Electron `safeStorage`.
 mod desktop {
     use super::super::chromium::{self, CookieKeys};
-    use super::{
-        DESKTOP_APP, LocalSession, parse_oidc_tokens, session_from_oidc, text, whoami_payload,
-    };
+    use super::{DESKTOP_APP, LocalSession, parse_oidc_tokens, session_from_oidc, text};
     use crate::model::AccountStatus;
     use crate::ports::{ReadError, ReaderContext};
     use base64::Engine as _;
@@ -509,15 +535,29 @@ mod desktop {
         if tokens.organization_id.is_none() {
             tokens.organization_id = organization;
         }
-        let whoami = whoami_payload(context);
-        session_from_oidc(context, tokens, "Vibe Desktop", whoami.as_ref())
+        session_from_oidc(context, tokens, "Vibe Desktop")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{budget_windows, env_value, parse_oidc_tokens, plan_title};
+    use super::{approved_api_base, budget_windows, env_value, parse_oidc_tokens, plan_title};
     use serde_json::json;
+
+    #[test]
+    fn approved_api_base_allows_only_known_mistral_hosts() {
+        assert_eq!(
+            approved_api_base("https://api.mistral.ai").as_deref(),
+            Some("https://api.mistral.ai")
+        );
+        assert_eq!(
+            approved_api_base("https://api.eu.mistral.ai/v1").as_deref(),
+            Some("https://api.eu.mistral.ai")
+        );
+        assert_eq!(approved_api_base("https://evil.example/"), None);
+        assert_eq!(approved_api_base("http://api.mistral.ai"), None);
+        assert_eq!(approved_api_base("https://user@api.mistral.ai"), None);
+    }
 
     #[test]
     fn plan_titles_map_known_billing_names() {

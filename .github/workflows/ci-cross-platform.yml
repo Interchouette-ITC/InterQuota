@@ -1,14 +1,15 @@
 name: Cross-platform CI
 
+# PR quality stays on Ubuntu (ci-rust / ci-docs). Native macOS + Windows
+# run after merge to dev and again from the release workflow.
 on:
-  pull_request:
   push:
     branches: [dev]
   workflow_call:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
