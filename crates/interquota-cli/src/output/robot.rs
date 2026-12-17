@@ -9,7 +9,6 @@ use crate::error::CliError;
 ///
 /// # Errors
 /// Returns an error when serialization fails.
-#[allow(dead_code)]
 pub fn envelope_value(data: impl Serialize) -> Result<Value, CliError> {
     serde_json::to_value(data).map_err(|error| {
         CliError::general("serialize", format!("Could not serialize data: {error}"))

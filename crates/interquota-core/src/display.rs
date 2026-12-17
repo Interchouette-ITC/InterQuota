@@ -29,7 +29,7 @@ pub const fn provider_description(provider: Provider) -> &'static str {
         Provider::Kiro => "AI-assisted development with Kiro.",
         Provider::Cursor => "The AI-powered code editor.",
         Provider::Grok => "xAI's Grok command-line assistant.",
-        Provider::OpencodeGo => "OpenCode’s Go subscription.",
+        Provider::OpencodeGo => "OpenCode's Go subscription.",
         Provider::Kimi => "Moonshot AI's Kimi coding assistant.",
     }
 }

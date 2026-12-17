@@ -21,8 +21,7 @@ pub struct RenderOpts {
     pub format: OutputFormat,
     /// Pretty-print JSON when format is JSON.
     pub pretty: bool,
-    /// Disable ANSI color in human mode.
-    #[allow(dead_code)]
+    /// Disable ANSI color in human mode (reserved until human output uses ANSI).
     pub no_color: bool,
 }
 
@@ -36,11 +35,12 @@ pub fn print_success(
     opts: RenderOpts,
 ) -> Result<(), CliError> {
     match opts.format {
-        OutputFormat::Human => Ok(()),
+        OutputFormat::Human => {
+            let _ = opts.no_color;
+            Ok(())
+        }
         OutputFormat::Json | OutputFormat::Md => {
-            let value = serde_json::to_value(data).map_err(|error| {
-                CliError::general("serialize", format!("Could not serialize output: {error}"))
-            })?;
+            let value = robot::envelope_value(data)?;
             print_envelope(command, value, Vec::new(), opts)
         }
     }
@@ -106,6 +106,7 @@ pub fn print_envelope(
 pub fn print_error(command: &str, error: &CliError, opts: RenderOpts) -> Result<(), CliError> {
     match opts.format {
         OutputFormat::Human => {
+            let _ = opts.no_color;
             eprintln!("{error}");
             for suggestion in &error.suggestions {
                 eprintln!("  · {suggestion}");

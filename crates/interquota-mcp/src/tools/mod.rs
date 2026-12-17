@@ -25,6 +25,10 @@ pub use usage_status::run as usage_status;
 ///
 /// # Errors
 /// Returns a structured tool error when the database cannot be opened.
+#[allow(
+    clippy::result_large_err,
+    reason = "rmcp CallToolResult is the protocol error type"
+)]
 pub fn open_store() -> Result<SqliteStore, CallToolResult> {
     let path = paths::database_path().map_err(|error| {
         tool_error(
@@ -46,6 +50,10 @@ pub fn open_store() -> Result<SqliteStore, CallToolResult> {
 ///
 /// # Errors
 /// Returns a structured tool error when the slug is unknown.
+#[allow(
+    clippy::result_large_err,
+    reason = "rmcp CallToolResult is the protocol error type"
+)]
 pub fn parse_provider(slug: Option<&str>) -> Result<Option<Provider>, CallToolResult> {
     slug.map_or(Ok(None), |slug| {
         Provider::from_slug(slug).map(Some).ok_or_else(|| {

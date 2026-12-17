@@ -714,7 +714,7 @@ fn row_label<'a>(account: &'a Account, accounts: &[&Account]) -> &'a str {
 
 pub use interquota_core::display::account_label;
 
-fn description(provider: Provider) -> &'static str {
+const fn description(provider: Provider) -> &'static str {
     interquota_core::display::provider_description(provider)
 }
 
@@ -1034,6 +1034,7 @@ fn import_local(provider: Provider) -> Result<(Vec<Account>, ImportReport), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use interquota_core::store::Repository;
     use interquota_core::{AccountSource, Reading, UsageWindow};
 
     #[test]
