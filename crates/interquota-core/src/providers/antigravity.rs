@@ -151,7 +151,8 @@ async fn fetch_usage(
         project,
     )
     .await?;
-    Ok(usage(&quota, login.email))
+    let plan = first_text(&load, &[&["paidTier", "name"], &["currentTier", "name"]]);
+    Ok(usage(&quota, login.email).with_plan(plan))
 }
 
 fn load_login(

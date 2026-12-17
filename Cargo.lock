@@ -3854,6 +3854,7 @@ dependencies = [
  "jiff 1.1.1",
  "keyring",
  "keyring-core",
+ "log",
  "num-traits",
  "pbkdf2",
  "reqwest 0.13.5",

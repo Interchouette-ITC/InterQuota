@@ -154,6 +154,7 @@ impl<R: Repository> UsageService<R> {
                     account_id: account.id.clone(),
                     observed_at: account.updated_at,
                     account_label: account.label.clone(),
+                    plan: usage.plan,
                     windows: usage.windows,
                     note: usage.note,
                 })

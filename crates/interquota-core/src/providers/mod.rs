@@ -23,6 +23,8 @@ use crate::ports::{HttpRequest, Method, ReadError, ReaderContext, ReaderFuture};
 pub struct ProviderUsage {
     /// Optional display label from the provider source.
     pub label: Option<String>,
+    /// Subscription plan reported by the provider, independent of the label.
+    pub plan: Option<String>,
     /// Observed usage windows for this session.
     pub windows: Vec<UsageWindow>,
     /// Optional operator-facing note (not persisted as a window).
@@ -35,9 +37,17 @@ impl ProviderUsage {
     pub const fn new(label: Option<String>, windows: Vec<UsageWindow>) -> Self {
         Self {
             label,
+            plan: None,
             windows,
             note: None,
         }
+    }
+
+    /// Attaches a provider-reported subscription plan.
+    #[must_use]
+    pub fn with_plan(mut self, plan: Option<String>) -> Self {
+        self.plan = plan;
+        self
     }
 }
 

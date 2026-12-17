@@ -104,7 +104,7 @@ fn session<'a>(
     }))
 }
 
-const NO_SUBSCRIPTION: &str = "No OpenCode Go plan on this workspace";
+const NO_SUBSCRIPTION: &str = "OpenCode reports no quota for Free";
 
 /// Reads `OpenCode` Go limits using the bearer key.
 pub async fn fetch_usage(
@@ -134,6 +134,7 @@ async fn fetch_workspace_usage(
             == Some("EntitlementError")
         {
             let mut usage = ProviderUsage::new(None, Vec::new());
+            usage.plan = Some("Free".to_owned());
             usage.note = Some(NO_SUBSCRIPTION.to_owned());
             return Ok(usage);
         }
@@ -178,6 +179,7 @@ async fn fetch_workspace_usage(
         .collect::<Vec<_>>();
     windows.shrink_to_fit();
     let mut result = ProviderUsage::new(None, windows);
+    result.plan = Some("Go".to_owned());
     if result.windows.is_empty() {
         result.note = Some("No usage windows reported".to_owned());
     }

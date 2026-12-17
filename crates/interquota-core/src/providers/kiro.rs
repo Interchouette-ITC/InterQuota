@@ -188,7 +188,21 @@ fn parse_usage(body: &serde_json::Value) -> ProviderUsage {
             first_text(item, &[&["displayName"], &["displayNamePlural"], &["type"]])
         })
     });
-    ProviderUsage::new(label, windows)
+    ProviderUsage::new(label, windows).with_plan(plan_name(body))
+}
+
+fn plan_name(body: &serde_json::Value) -> Option<String> {
+    first_text(
+        body,
+        &[
+            &["planName"],
+            &["currentPlanName"],
+            &["subscriptionInfo", "subscriptionName"],
+            &["subscriptionInfo", "subscriptionTitle"],
+            &["usageBreakdowns", "planName"],
+            &["plan", "name"],
+        ],
+    )
 }
 
 fn next_reset(body: &serde_json::Value, breakdown: Option<&serde_json::Value>) -> Option<i64> {

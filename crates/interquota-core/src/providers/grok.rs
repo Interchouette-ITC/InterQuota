@@ -89,12 +89,10 @@ pub async fn fetch_usage(
     )
     .await?;
     let config = body.get("config").unwrap_or(&Value::Null);
-    let label =
-        label.or_else(|| text(config, &["subscriptionTier"]).map(|tier| humanize_tier(&tier)));
     let mut usage = credit_usage(config, label, false);
-    if usage.windows[0].remaining_percent.is_none() {
-        // The legacy billing view can report a zero allocation on plans whose
-        // quota is tracked by the credits view.
+    let needs_quota = usage.windows[0].remaining_percent.is_none();
+    if needs_quota || usage.plan.is_none() {
+        // The credits view can include quota or a tier absent from legacy billing.
         let credits = request_json(
             context.http,
             get_request(
@@ -102,15 +100,58 @@ pub async fn fetch_usage(
                 vec![bearer(access)],
             ),
         )
-        .await?;
-        if let Some(config) = credits.get("config") {
-            let credits = credit_usage(config, usage.label.clone(), true);
-            if credits.windows[0].remaining_percent.is_some() {
-                usage = credits;
+        .await;
+        match credits {
+            Ok(body) => {
+                if let Some(config) = body.get("config") {
+                    let mut credits = credit_usage(config, usage.label.clone(), true);
+                    if needs_quota && credits.windows[0].remaining_percent.is_some() {
+                        credits.plan = credits.plan.or(usage.plan);
+                        usage = credits;
+                    } else {
+                        usage.plan = usage.plan.or(credits.plan);
+                    }
+                }
             }
+            Err(error) if needs_quota => return Err(error),
+            Err(error) => log::debug!("Grok credits billing profile unavailable: {error}"),
         }
     }
+    if usage.plan.is_none() {
+        usage.plan = subscription_plan(context, access).await;
+    }
     Ok(usage)
+}
+
+async fn subscription_plan(context: &ReaderContext<'_>, access: &str) -> Option<String> {
+    let request = get_request(
+        "https://grok.com/rest/subscriptions",
+        vec![bearer(access), ("accept", "application/json".to_owned())],
+    );
+    let body = match request_json(context.http, request).await {
+        Ok(body) => body,
+        Err(error) => {
+            log::warn!("Grok subscriptions unavailable; keeping quota data: {error}");
+            return None;
+        }
+    };
+    let subscriptions = body.get("subscriptions")?.as_array()?;
+    let active: Vec<_> = subscriptions
+        .iter()
+        .filter(|item| {
+            matches!(
+                item.get("status").and_then(Value::as_str),
+                Some("ACTIVE" | "SUBSCRIPTION_STATUS_ACTIVE")
+            )
+        })
+        .collect();
+    if active.is_empty() {
+        return Some("Free".to_owned());
+    }
+    active
+        .into_iter()
+        .find_map(|item| text(item, &["tier"]))
+        .map(|tier| humanize_tier(&tier))
 }
 
 fn credit_usage(config: &Value, label: Option<String>, credits_view: bool) -> ProviderUsage {
@@ -142,14 +183,16 @@ fn credit_usage(config: &Value, label: Option<String>, credits_view: bool) -> Pr
     } else {
         "Credit"
     };
+    let plan = text(config, &["subscriptionTier"]).map(|tier| humanize_tier(&tier));
     let mut result = ProviderUsage::new(
-        label.or_else(|| text(config, &["subscriptionTier"]).map(|tier| humanize_tier(&tier))),
+        label.or_else(|| plan.clone()),
         vec![UsageWindow::new(
             window_label,
             used.and_then(remaining_from_used),
             reset,
         )],
-    );
+    )
+    .with_plan(plan);
     if used.is_none() && limit.is_some_and(|value| value <= 0.0) {
         result.note = Some("No credit allocation".to_owned());
     }

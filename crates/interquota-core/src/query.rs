@@ -189,6 +189,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 10,
             account_label: account.label.clone(),
+            plan: None,
             windows: vec![UsageWindow::new("Plan", Some(40), Some(100))],
             note: None,
         };

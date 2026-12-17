@@ -215,6 +215,9 @@ pub struct Reading {
     pub observed_at: i64,
     /// Label captured with the reading, when present.
     pub account_label: Option<String>,
+    /// Subscription plan reported by the provider, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
     /// Quota windows from the provider response.
     pub windows: Vec<UsageWindow>,
     /// Optional free-form note attached to the reading.

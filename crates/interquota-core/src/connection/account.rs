@@ -344,7 +344,7 @@ async fn copilot_usage(http: &dyn HttpClient, access: &str) -> Result<ProviderUs
             "GitHub Copilot returned no usable quota snapshots",
         ));
     }
-    Ok(ProviderUsage::new(None, windows))
+    Ok(ProviderUsage::new(None, windows).with_plan(text(&user, &["copilot_plan"])))
 }
 
 fn copilot_remaining(body: &Value, name: &str) -> Option<f64> {

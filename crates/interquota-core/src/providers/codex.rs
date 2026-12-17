@@ -93,15 +93,16 @@ impl LocalProvider for Reader {
             _ => format!("Local Codex sign-in · {}", super::short_scope(&id)),
         };
         let session = LocalSession::new(id, label, async move {
-            let label = email.or_else(|| {
-                claims.as_ref().and_then(|claims| {
-                    text(
-                        claims,
-                        &["https://api.openai.com/auth", "chatgpt_plan_type"],
-                    )
-                })
+            let plan = claims.as_ref().and_then(|claims| {
+                text(
+                    claims,
+                    &["https://api.openai.com/auth", "chatgpt_plan_type"],
+                )
             });
-            fetch_usage(context, &access, account_id, label).await
+            let label = email.or_else(|| plan.clone());
+            let mut usage = fetch_usage(context, &access, account_id, label).await?;
+            usage.plan = usage.plan.or(plan);
+            Ok(usage)
         });
         Ok(vec![Ok(session)])
     }
@@ -158,8 +159,6 @@ pub async fn fetch_usage(
             )
         })
         .collect();
-    Ok(ProviderUsage::new(
-        label.or_else(|| text(&body, &["plan_type"])),
-        windows,
-    ))
+    let plan = text(&body, &["plan_type"]);
+    Ok(ProviderUsage::new(label.or_else(|| plan.clone()), windows).with_plan(plan))
 }

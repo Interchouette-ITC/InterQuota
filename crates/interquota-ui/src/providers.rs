@@ -1234,6 +1234,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: account.label.clone(),
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };
@@ -1256,6 +1257,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };
@@ -1282,6 +1284,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![],
             note: Some("No usage limits on this plan".to_owned()),
         };
@@ -1328,6 +1331,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![
                 UsageWindow::new("5h", None, None),
                 UsageWindow::new("Wk", Some(90), Some(1)),
@@ -1348,6 +1352,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };

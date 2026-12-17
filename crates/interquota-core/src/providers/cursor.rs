@@ -4,8 +4,8 @@ use base64::Engine as _;
 
 use super::chromium::{self, CookieKeys};
 use super::{
-    LocalProvider, LocalSession, LocalSessions, ProviderUsage, at, first_number, get_request,
-    jwt_claims, time_at,
+    LocalProvider, LocalSession, LocalSessions, ProviderUsage, at, bearer, first_number,
+    get_request, jwt_claims, text, time_at,
 };
 use crate::model::{
     AccountStatus, Provider, UsageWindow, remaining_from_ratio, remaining_from_used,
@@ -149,7 +149,60 @@ pub async fn fetch_usage(
     if let Some(on_demand) = on_demand(&body) {
         windows.push(UsageWindow::new("On-demand", Some(on_demand), reset));
     }
-    Ok(ProviderUsage::new(None, windows))
+    let plan = fetch_membership(context, access).await;
+    Ok(ProviderUsage::new(None, windows).with_plan(plan))
+}
+
+async fn fetch_membership(context: &ReaderContext<'_>, access: &str) -> Option<String> {
+    for (profile, url) in [
+        ("full", "https://api2.cursor.sh/auth/full_stripe_profile"),
+        ("basic", "https://api2.cursor.sh/auth/stripe_profile"),
+    ] {
+        let request = get_request(
+            url,
+            vec![bearer(access), ("accept", "application/json".to_owned())],
+        );
+        match request_json(context.http, request).await {
+            Ok(body) => {
+                if let Some(plan) = membership(&body) {
+                    return Some(plan);
+                }
+            }
+            Err(error) => log::debug!("Cursor {profile} billing profile unavailable: {error}"),
+        }
+    }
+    log::warn!("Cursor billing profile did not provide a plan; keeping quota data");
+    None
+}
+
+fn membership(body: &serde_json::Value) -> Option<String> {
+    let membership = text(body, &["membershipType"]);
+    let individual = text(body, &["individualMembershipType"]);
+    let plan = if individual
+        .as_deref()
+        .is_some_and(|plan| !plan.eq_ignore_ascii_case("free"))
+        && !membership
+            .as_deref()
+            .is_some_and(|plan| plan.eq_ignore_ascii_case("enterprise"))
+    {
+        individual
+    } else {
+        membership.or(individual)
+    };
+    plan.map(|plan| cursor_plan_name(&plan).unwrap_or(&plan).to_owned())
+        .or_else(|| body.as_str().and_then(cursor_plan_name).map(str::to_owned))
+}
+
+fn cursor_plan_name(plan: &str) -> Option<&'static str> {
+    match plan.trim().to_ascii_lowercase().as_str() {
+        "enterprise" => Some("Enterprise"),
+        "ultra" => Some("Ultra"),
+        "pro_plus" | "pro+" => Some("Pro+"),
+        "pro" | "individual" => Some("Pro"),
+        "team" | "teams" | "business" => Some("Team"),
+        "free" => Some("Free"),
+        _ => None,
+    }
 }
 
 /// What is left of the on-demand spending limit, when one is set.

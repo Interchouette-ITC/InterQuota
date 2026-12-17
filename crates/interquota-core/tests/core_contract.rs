@@ -306,9 +306,14 @@ async fn grok_uses_fallback_reset_and_reports_nonpositive_allocation() {
         "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
         json!({"config": {}}),
     );
+    fixture.http.answer(
+        "https://grok.com/rest/subscriptions",
+        json!({"subscriptions": []}),
+    );
     let usage = fixture.read(Provider::Grok).await;
     assert_eq!(usage.windows[0].resets_at, Some(1_798_761_600));
     assert_eq!(usage.note.as_deref(), Some("No credit allocation"));
+    assert_eq!(usage.plan.as_deref(), Some("Free"));
 }
 
 #[tokio::test]
@@ -493,10 +498,16 @@ async fn cursor_accepts_whitespace_in_string_percentages() {
         "https://cursor.com/api/usage-summary",
         json!({ "individual_usage": { "plan": { "total_percent_used": " 40 " } } }),
     );
-    assert_eq!(
-        fixture.read(Provider::Cursor).await.windows[0].remaining_percent,
-        Some(60)
+    fixture
+        .http
+        .answer("https://api2.cursor.sh/auth/full_stripe_profile", json!({}));
+    fixture.http.answer(
+        "https://api2.cursor.sh/auth/stripe_profile",
+        json!({"membershipType": "free"}),
     );
+    let usage = fixture.read(Provider::Cursor).await;
+    assert_eq!(usage.windows[0].remaining_percent, Some(60));
+    assert_eq!(usage.plan.as_deref(), Some("Free"));
 }
 
 #[tokio::test]
@@ -510,14 +521,20 @@ async fn cursor_reads_legacy_plan_usage_aliases() {
         "https://cursor.com/api/usage-summary",
         json!({ "plan_usage": { "totalPercentUsed": 37 }, "billingCycleEnd": "1700000100" }),
     );
-    assert_eq!(
-        fixture.read(Provider::Cursor).await.windows[0].remaining_percent,
-        Some(63)
-    );
-    assert_eq!(
-        fixture.read(Provider::Cursor).await.windows[0].resets_at,
-        Some(1_700_000_100)
-    );
+    for path in ["full_stripe_profile", "stripe_profile"] {
+        fixture.http.replies.insert(
+            format!("https://api2.cursor.sh/auth/{path}"),
+            Reply {
+                status: 403,
+                body: json!({}),
+                challenge: false,
+            },
+        );
+    }
+    let usage = fixture.read(Provider::Cursor).await;
+    assert_eq!(usage.windows[0].remaining_percent, Some(63));
+    assert_eq!(usage.windows[0].resets_at, Some(1_700_000_100));
+    assert_eq!(usage.plan, None);
 }
 
 #[tokio::test]
@@ -1124,13 +1141,15 @@ async fn opencode_classifies_subscription_errors_and_empty_usage() {
     );
     let usage = fixture.read(Provider::OpencodeGo).await;
     assert_eq!(usage.windows, Vec::<UsageWindow>::new());
+    assert_eq!(usage.plan.as_deref(), Some("Free"));
     assert_eq!(
         usage.note.as_deref(),
-        Some("No OpenCode Go plan on this workspace")
+        Some("OpenCode reports no quota for Free")
     );
     fixture.http.answer(url, json!({}));
     let usage = fixture.read(Provider::OpencodeGo).await;
     assert_eq!(usage.windows, Vec::<UsageWindow>::new());
+    assert_eq!(usage.plan.as_deref(), Some("Go"));
     assert_eq!(usage.note.as_deref(), Some("No usage windows reported"));
 }
 
@@ -1454,8 +1473,13 @@ async fn claude_desktop_sign_in_is_imported_without_claude_code() {
     fixture
         .http
         .answer(url, json!({ "five_hour": null, "seven_day": null }));
+    fixture.http.answer(
+        "https://claude.ai/api/organizations/org-1",
+        json!({ "capabilities": ["chat"] }),
+    );
     let usage = fixture.read(Provider::Claude).await;
     assert_eq!(usage.windows, []);
+    assert_eq!(usage.plan.as_deref(), Some("Free"));
     assert_eq!(usage.note.as_deref(), Some("No usage limits on this plan"));
     let calls = fixture.http.calls.lock().unwrap().clone();
     assert_eq!(calls[0].0, url);
@@ -1483,6 +1507,10 @@ async fn claude_code_login_precedes_the_same_desktop_account() {
         "https://claude.ai/api/organizations/org-1/usage",
         json!({ "five_hour": { "utilization": 40 }, "seven_day": null }),
     );
+    fixture.http.answer(
+        "https://claude.ai/api/organizations/org-1",
+        json!({ "capabilities": ["chat", "claude_max"], "rate_limit_tier": "default_claude_max_5x" }),
+    );
     let reader = local_reader(Provider::Claude).unwrap();
     let context = fixture.context();
     let sessions = reader.scan(&context).unwrap();
@@ -1497,6 +1525,7 @@ async fn claude_code_login_precedes_the_same_desktop_account() {
     let usage = desktop.usage.await.unwrap();
     assert_eq!(usage.windows[0].remaining_percent, Some(60));
     assert_eq!(usage.windows[1].remaining_percent, None);
+    assert_eq!(usage.plan.as_deref(), Some("Max 5x"));
 }
 
 #[cfg(target_os = "macos")]
@@ -1597,6 +1626,10 @@ async fn cursor_ide_token_encrypted_at_rest_is_decrypted_with_the_keyring_passwo
         "https://cursor.com/api/usage-summary",
         json!({ "individualUsage": { "plan": { "totalPercentUsed": 81.0 } } }),
     );
+    fixture.http.answer(
+        "https://api2.cursor.sh/auth/full_stripe_profile",
+        json!({"membershipType": "enterprise", "individualMembershipType": "pro"}),
+    );
     let read = local_reader(Provider::Cursor)
         .unwrap()
         .read(&fixture.context())
@@ -1609,6 +1642,7 @@ async fn cursor_ide_token_encrypted_at_rest_is_decrypted_with_the_keyring_passwo
         .insert("Cursor".to_owned(), b"cursor-password".to_vec());
     let usage = fixture.read(Provider::Cursor).await;
     assert_eq!(usage.windows[0].remaining_percent, Some(19));
+    assert_eq!(usage.plan.as_deref(), Some("Enterprise"));
     let cookie = format!("WorkosCursorSessionToken=user_ide%3A%3A{access}");
     assert!(
         fixture.http.calls.lock().unwrap()[0]
@@ -1636,7 +1670,12 @@ async fn cursor_sends_a_session_cookie_and_uses_plan_percent() {
             "billingCycleEnd": "2023-11-20T00:00:00Z"
         }),
     );
+    fixture.http.answer(
+        "https://api2.cursor.sh/auth/full_stripe_profile",
+        json!({"membershipType": "free", "individualMembershipType": "pro_plus"}),
+    );
     let usage = fixture.read(Provider::Cursor).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro+"));
     let windows: Vec<_> = usage
         .windows
         .iter()
@@ -1672,9 +1711,57 @@ async fn grok_uses_the_credit_pair_when_percent_is_absent() {
             "config": { "monthlyLimit": { "val": 200.0 }, "used": { "val": 50.0 } }
         }),
     );
+    fixture.http.answer(
+        "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+        json!({"config": {
+            "creditUsagePercent": 50,
+            "subscriptionTier": "SUBSCRIPTION_TIER_X_PLUS"
+        }}),
+    );
     let usage = fixture.read(Provider::Grok).await;
     assert_eq!(usage.windows[0].remaining_percent, Some(75));
     assert_eq!(usage.label.as_deref(), Some("person@example.invalid"));
+    assert_eq!(usage.plan.as_deref(), Some("X Plus"));
+}
+
+#[tokio::test]
+async fn grok_import_saves_the_active_subscription_when_billing_has_no_tier() {
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.grok/auth.json",
+        &json!({"issuer": {"key": "fixture", "email": "person@example.invalid"}}),
+    );
+    fixture.http.answer(
+        "https://cli-chat-proxy.grok.com/v1/billing",
+        json!({"config": {"creditUsagePercent": 25}}),
+    );
+    fixture.http.replies.insert(
+        "https://cli-chat-proxy.grok.com/v1/billing?format=credits".to_owned(),
+        Reply {
+            status: 403,
+            body: json!({}),
+            challenge: false,
+        },
+    );
+    fixture.http.answer(
+        "https://grok.com/rest/subscriptions",
+        json!({"subscriptions": [
+            {"status": "SUBSCRIPTION_STATUS_INACTIVE", "tier": "SUBSCRIPTION_TIER_X_PLUS"},
+            {"status": "SUBSCRIPTION_STATUS_ACTIVE", "tier": "SUBSCRIPTION_TIER_SUPER_X"}
+        ]}),
+    );
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    let imported = service
+        .import_local(Provider::Grok, &fixture.context())
+        .await
+        .unwrap();
+    assert_eq!(imported.issues, Vec::<ReadError>::new());
+    let store = service.into_repository();
+    let account = store.accounts().unwrap().pop().unwrap();
+    let saved = store.latest(Provider::Grok, &account.id).unwrap().unwrap();
+    assert_eq!(saved.plan.as_deref(), Some("Super X"));
+    assert_eq!(saved.windows[0].remaining_percent, Some(75));
+    assert_eq!(account.label.as_deref(), Some("person@example.invalid"));
 }
 
 #[tokio::test]
@@ -1695,6 +1782,7 @@ async fn grok_uses_the_credits_view_when_legacy_allocation_is_zero() {
         "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
         json!({"config": {
             "creditUsagePercent": 35,
+            "subscriptionTier": "SUBSCRIPTION_TIER_X_PLUS",
             "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": "2026-12-20T00:00:00Z"}
         }}),
     );
@@ -1705,6 +1793,7 @@ async fn grok_uses_the_credits_view_when_legacy_allocation_is_zero() {
     );
     assert_eq!(usage.note, None);
     assert_eq!(usage.label.as_deref(), Some("person@example.invalid"));
+    assert_eq!(usage.plan.as_deref(), Some("X Plus"));
 }
 
 #[tokio::test]
@@ -1736,7 +1825,7 @@ async fn grok_prefers_active_login_without_an_expiry() {
     );
     fixture.http.answer(
         "https://cli-chat-proxy.grok.com/v1/billing",
-        json!({"config": {"creditUsagePercent": 0}}),
+        json!({"config": {"creditUsagePercent": 0, "subscriptionTier": "SUBSCRIPTION_TIER_FREE"}}),
     );
     assert_eq!(
         fixture.read(Provider::Grok).await.label.as_deref(),
@@ -1933,7 +2022,9 @@ async fn antigravity_runs_the_three_request_protocol() {
     fixture.http.answer(
         &format!("{root}v1internal:loadCodeAssist"),
         json!({
-            "cloudaicompanionProject": "project-7"
+            "cloudaicompanionProject": "project-7",
+            "currentTier": {"name": "Free"},
+            "paidTier": {"name": "Google AI Pro"}
         }),
     );
     fixture
@@ -1949,6 +2040,7 @@ async fn antigravity_runs_the_three_request_protocol() {
         }),
     );
     let usage = fixture.read(Provider::Antigravity).await;
+    assert_eq!(usage.plan.as_deref(), Some("Google AI Pro"));
     assert_eq!(usage.windows[0].remaining_percent, Some(62));
     assert_eq!(usage.windows[0].resets_at, None);
     assert_eq!(usage.windows[1].remaining_percent, Some(90));
@@ -2181,6 +2273,33 @@ async fn service_preserves_account_label_when_a_later_reading_has_none() {
     assert_eq!(latest.account_label.as_deref(), Some("pro"));
 }
 
+#[tokio::test]
+async fn service_saves_the_plan_separately_from_the_account_email() {
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.codex/auth.json",
+        &codex_login("workspace", "fixture"),
+    );
+    fixture.http.answer(
+        "https://chatgpt.com/backend-api/wham/usage",
+        json!({ "plan_type": "plus" }),
+    );
+    let mut service = UsageService::new(SqliteStore::memory().unwrap());
+    service
+        .import_local(Provider::Codex, &fixture.context())
+        .await
+        .unwrap();
+    let store = service.into_repository();
+    let accounts = store.accounts().unwrap();
+    let [account] = accounts.as_slice() else {
+        panic!("expected one imported account");
+    };
+    let reading = store.latest(Provider::Codex, &account.id).unwrap().unwrap();
+    assert_eq!(reading.plan.as_deref(), Some("plus"));
+    assert_eq!(reading.account_label, account.label);
+    assert!(reading.account_label.unwrap().contains('@'));
+}
+
 #[test]
 fn sqlite_deduplicates_and_limits_history() {
     let mut store = SqliteStore::memory().unwrap();
@@ -2199,6 +2318,7 @@ fn sqlite_deduplicates_and_limits_history() {
             account_id: account.id.clone(),
             observed_at,
             account_label: None,
+            plan: None,
             windows: vec![UsageWindow::new("5h", Some(80), None)],
             note: None,
         };
@@ -2228,6 +2348,7 @@ fn sqlite_replaces_a_reading_at_the_same_timestamp() {
         account_id: account.id.clone(),
         observed_at: 1,
         account_label: None,
+        plan: None,
         windows: vec![UsageWindow::new("5h", Some(80), None)],
         note: None,
     };
@@ -2256,6 +2377,7 @@ fn sqlite_rejects_cross_account_readings_without_saving_metadata() {
         account_id: "another-account".to_owned(),
         observed_at: 1,
         account_label: None,
+        plan: None,
         windows: Vec::new(),
         note: None,
     };
@@ -2362,6 +2484,7 @@ fn sqlite_surfaces_wrong_column_types_and_rolls_back_failed_readings() {
         account_id: account.id.clone(),
         observed_at: 1,
         account_label: None,
+        plan: None,
         windows: Vec::new(),
         note: None,
     };
@@ -2422,7 +2545,7 @@ async fn repeat_import_counts_only_new_accounts_even_with_duplicate_sources() {
     let first = json!({"key": "fixture", "principal_id": "first"});
     fixture.http.answer(
         "https://cli-chat-proxy.grok.com/v1/billing",
-        json!({"config": {"creditUsagePercent": 25}}),
+        json!({"config": {"creditUsagePercent": 25, "subscriptionTier": "SUBSCRIPTION_TIER_FREE"}}),
     );
     let single = json!({"first": first, "duplicate": first});
     let mut both = single.clone();
@@ -2455,7 +2578,7 @@ async fn import_keeps_distinct_grok_accounts_when_one_entry_is_invalid() {
     fixture.http.answer(
         "https://cli-chat-proxy.grok.com/v1/billing",
         json!({
-            "config": { "creditUsagePercent": 25 }
+            "config": { "creditUsagePercent": 25, "subscriptionTier": "SUBSCRIPTION_TIER_FREE" }
         }),
     );
     let mut service = UsageService::new(SqliteStore::memory().unwrap());
@@ -3134,6 +3257,7 @@ fn account_schema_upgrade_preserves_earlier_readings_and_excludes_failed_placeho
         provider: Provider::Grok,
         account_id: "local:grok".to_owned(),
         account_label: None,
+        plan: None,
         observed_at: 1,
         windows: vec![],
         note: None,
@@ -3226,6 +3350,7 @@ async fn early_codex_import_refreshes_without_reimport_and_keeps_both_histories(
             account_id: account.id.clone(),
             observed_at,
             account_label: account.label.clone(),
+            plan: None,
             windows: vec![],
             note: None,
         };

@@ -1,9 +1,14 @@
 <div>
   <header>
     <strong>{{ provider }}</strong>
-    @if (hasLabel) {
-      <em [class.labelDark]="dark"><rg-content select="label"></rg-content></em>
-    }
+    <span [class.dark]="dark"><rg-content select="status"></rg-content></span>
   </header>
-  <span [class.dark]="dark"><rg-content select="status"></rg-content></span>
+  <div class="account">
+    @if (hasPlan) {
+      <div class="plan" [class.dark]="dark"><rg-content select="plan"></rg-content></div>
+    }
+    @if (hasLabel) {
+      <div class="label" [class.dark]="dark"><rg-content select="label"></rg-content></div>
+    }
+  </div>
 </div>

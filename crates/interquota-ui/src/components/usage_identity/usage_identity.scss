@@ -1,9 +1,11 @@
 @use "src/components/palette" as *;
 
 :host { min-width: 0; }
-header { display: flex; align-items: center; gap: 8px; }
+header { display: flex; align-items: baseline; gap: 8px; }
 strong { flex-shrink: 0; font-weight: 600; }
-em { min-width: 0; font-size: 12px; color: $muted; }
-.labelDark { color: $muted-dark; }
-span { font-size: 12px; color: $muted; }
+span, .plan, .label { min-width: 0; color: $muted; }
+span { position: relative; top: -1px; font-size: 11px; }
+.account { display: flex; flex-direction: row; align-items: baseline; gap: 8px; }
+.plan, .label { font-size: 12px; }
+.label { font-weight: 500; }
 .dark { color: $muted-dark; }
