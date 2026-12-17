@@ -1,3 +1,5 @@
+//! Ports that provider readers and the usage service depend on.
+
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -6,36 +8,63 @@ use serde_json::Value;
 
 use crate::model::{AccountStatus, Provider};
 
+/// Boxed async result used by HTTP and usage futures.
 pub type ReaderFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// HTTP method for outbound provider calls.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Method {
+    /// HTTP GET.
     Get,
+    /// HTTP POST.
     Post,
 }
 
+/// Outbound HTTP request built by provider readers.
 pub struct HttpRequest {
+    /// HTTP method.
     pub method: Method,
+    /// Absolute request URL.
     pub url: String,
+    /// Extra headers as name/value pairs.
     pub headers: Vec<(&'static str, String)>,
+    /// Optional JSON body.
     pub json: Option<Value>,
+    /// Optional form body.
     pub form: Option<Vec<(&'static str, String)>>,
 }
 
+/// HTTP response returned to provider readers.
 pub struct HttpResponse {
+    /// Status code.
     pub status: u16,
+    /// Parsed JSON body (empty object when absent).
     pub json: Value,
+    /// True when the response is an auth challenge.
     pub challenge: bool,
 }
 
+/// Failure while reading local credentials or remote usage.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("{message}")]
 pub struct ReadError {
+    /// Account status that should be recorded for this failure.
     pub status: AccountStatus,
+    /// Short static message suitable for UI and robot errors.
     pub message: &'static str,
 }
 
 impl ReadError {
+    /// Builds a read error with the status that should be persisted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use interquota_core::model::AccountStatus;
+    /// use interquota_core::ports::ReadError;
+    /// let error = ReadError::new(AccountStatus::Missing, "local credentials are absent");
+    /// assert_eq!(error.status, AccountStatus::Missing);
+    /// ```
     #[must_use]
     pub const fn new(status: AccountStatus, message: &'static str) -> Self {
         Self { status, message }
@@ -67,6 +96,7 @@ impl std::fmt::Debug for ChromiumCookie {
     }
 }
 
+/// Filesystem and local-database access for provider readers.
 pub trait FileAccess: Send + Sync {
     /// # Errors
     /// Returns an error when the file cannot be safely read.
@@ -115,14 +145,19 @@ pub trait FileAccess: Send + Sync {
     }
 }
 
+/// Blocking-style HTTP client used inside async provider futures.
 pub trait HttpClient: Send + Sync {
+    /// Sends one request and returns status plus JSON.
     fn send(&self, request: HttpRequest) -> ReaderFuture<'_, Result<HttpResponse, ReadError>>;
 }
 
+/// Clock used for observation timestamps and expiry checks.
 pub trait Clock: Send + Sync {
+    /// Current Unix time in seconds.
     fn unix_seconds(&self) -> i64;
 }
 
+/// InterQuota-owned credential storage (connect flows).
 pub trait SecretStore: Send + Sync {
     /// # Errors
     /// Returns an error when the secret cannot be stored.
@@ -135,6 +170,7 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, provider: Provider, account: &str) -> Result<(), ReadError>;
 }
 
+/// Lookups into provider-owned OS credential stores and cookie vaults.
 pub trait ExternalSecrets: Send + Sync {
     /// # Errors
     /// Returns an error when a provider-owned keyring entry cannot be read.
@@ -157,17 +193,34 @@ pub trait ExternalSecrets: Send + Sync {
     }
 }
 
+/// Resolved filesystem roots for local provider discovery.
 #[derive(Clone, Debug)]
 pub struct Locations {
+    /// User home directory.
     pub home: PathBuf,
+    /// XDG-style config root (`~/.config` by default).
     pub config: PathBuf,
+    /// XDG-style data root (`~/.local/share` by default).
     pub data: PathBuf,
+    /// Codex home (`~/.codex` by default).
     pub codex: PathBuf,
+    /// Grok home (`~/.grok` by default).
     pub grok: PathBuf,
+    /// Kimi home (`~/.kimi-code` by default).
     pub kimi: PathBuf,
 }
 
 impl Locations {
+    /// Builds default provider locations under `home`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::path::PathBuf;
+    /// use interquota_core::ports::Locations;
+    /// let locations = Locations::from_home(PathBuf::from("/tmp/home"));
+    /// assert_eq!(locations.codex, PathBuf::from("/tmp/home/.codex"));
+    /// ```
     #[must_use]
     pub fn from_home(home: PathBuf) -> Self {
         Self {
@@ -181,11 +234,17 @@ impl Locations {
     }
 }
 
+/// Shared dependencies passed into local provider readers.
 pub struct ReaderContext<'a> {
+    /// Local file and database access.
     pub files: &'a dyn FileAccess,
+    /// Outbound HTTP client.
     pub http: &'a dyn HttpClient,
+    /// Clock for observation timestamps.
     pub clock: &'a dyn Clock,
+    /// Provider-owned OS secrets and cookie vaults.
     pub external: &'a dyn ExternalSecrets,
+    /// Resolved filesystem roots.
     pub locations: &'a Locations,
 }
 

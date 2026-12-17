@@ -1,3 +1,5 @@
+//! Concrete OS implementations of [`crate::ports`] traits.
+
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,7 @@ use crate::ports::{
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
+/// Filesystem and local-database [`FileAccess`] backed by the host OS.
 pub struct OsFiles;
 
 impl FileAccess for OsFiles {
@@ -269,11 +272,14 @@ fn collect_file_paths(
         .collect()
 }
 
+/// [`HttpClient`] backed by `reqwest` with redirects disabled.
 pub struct ReqwestHttp {
     client: reqwest::Client,
 }
 
 impl ReqwestHttp {
+    /// Builds a client with a 12s timeout and no redirect following.
+    ///
     /// # Errors
     /// Returns an error when the HTTP client cannot be constructed.
     pub fn new() -> Result<Self, ReadError> {
@@ -356,6 +362,7 @@ impl HttpClient for ReqwestHttp {
     }
 }
 
+/// [`Clock`] using the host wall clock.
 pub struct SystemClock;
 
 impl Clock for SystemClock {
@@ -366,8 +373,10 @@ impl Clock for SystemClock {
     }
 }
 
+/// [`SecretStore`] using the platform keyring for InterQuota-owned secrets.
 pub struct OsSecrets;
 
+/// [`ExternalSecrets`] for provider-owned keyring entries and cookie vaults.
 pub struct OsExternalSecrets;
 
 impl ExternalSecrets for OsExternalSecrets {
@@ -602,6 +611,9 @@ fn keyring_entry(
     })
 }
 
+/// Builds [`Locations`] from the current user home and common env overrides.
+///
+/// Returns `None` when the home directory cannot be resolved.
 #[must_use]
 pub fn system_locations() -> Option<Locations> {
     let home = dirs::home_dir()?;

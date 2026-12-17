@@ -1,17 +1,24 @@
+//! Import, refresh, connect, and disconnect flows over a [`Repository`].
+
 use crate::connection::{self, ConnectedAccount, ConnectionError};
 use crate::model::{Account, AccountSource, AccountStatus, Provider, Reading};
 use crate::ports::{ReadError, ReaderContext, SecretStore};
 use crate::providers::{LocalProvider, local_reader};
 use crate::store::{Repository, SqliteStore, StoreError};
 
+/// Failures raised while importing or refreshing accounts.
 #[derive(Debug, thiserror::Error)]
 pub enum ServiceError {
+    /// The provider has no local reader implementation.
     #[error("provider has no local reader")]
     Unsupported,
+    /// Persistence layer failed.
     #[error(transparent)]
     Storage(#[from] StoreError),
+    /// Local credentials or HTTP usage fetch failed.
     #[error(transparent)]
     Credentials(#[from] ReadError),
+    /// Connect / token exchange failed.
     #[error(transparent)]
     Connection(#[from] ConnectionError),
 }
@@ -27,12 +34,22 @@ pub struct ImportReport {
     pub issues: Vec<ReadError>,
 }
 
+/// Coordinates local import, connect, refresh, and disconnect against a repository.
 pub struct UsageService<R> {
     repository: R,
 }
 
 impl<R: Repository> UsageService<R> {
     /// Creates an account and usage service backed by the supplied repository.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use interquota_core::service::UsageService;
+    /// use interquota_core::store::SqliteStore;
+    /// let store = SqliteStore::memory().expect("store");
+    /// let _service = UsageService::new(store);
+    /// ```
     pub const fn new(repository: R) -> Self {
         Self { repository }
     }

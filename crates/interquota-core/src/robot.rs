@@ -38,6 +38,16 @@ pub enum Health {
 
 impl Health {
     /// Grades an account from status and the worst remaining window.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use interquota_core::model::AccountStatus;
+    /// use interquota_core::robot::Health;
+    /// assert_eq!(Health::of(AccountStatus::Ready, Some(50)), Health::Ok);
+    /// assert_eq!(Health::of(AccountStatus::Ready, Some(5)), Health::Critical);
+    /// assert_eq!(Health::of(AccountStatus::Expired, Some(50)), Health::Blocked);
+    /// ```
     #[must_use]
     pub const fn of(status: AccountStatus, worst_remaining: Option<u8>) -> Self {
         if !matches!(status, AccountStatus::Ready | AccountStatus::Imported) {

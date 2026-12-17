@@ -1,3 +1,5 @@
+//! SQLite-backed account and reading storage.
+
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -7,25 +9,38 @@ use crate::model::{Account, Provider, Reading};
 const SCHEMA: i64 = 3;
 const HISTORY_LIMIT: i64 = 1000;
 
+/// Persistence failures for account and reading storage.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    /// Underlying SQLite operation failed.
     #[error("database operation failed")]
     Database(#[from] rusqlite::Error),
+    /// Stored JSON metadata or reading payload could not be decoded.
     #[error("stored account data is invalid")]
     Data(#[from] serde_json::Error),
+    /// On-disk schema version is newer than this binary supports.
     #[error("database schema {0} is newer than supported")]
     NewerSchema(i64),
+    /// A reading's provider/account ids do not match the account being saved.
     #[error("reading account does not match the account record")]
     MismatchedReading,
 }
 
+/// Account list and usage history persistence.
 pub trait Repository {
+    /// Upserts an account and optionally appends a reading.
+    ///
     /// # Errors
-    /// Returns an error if the record cannot be stored.
+    /// Returns an error if the record cannot be stored or the reading mismatches
+    /// the account.
     fn save(&mut self, account: &Account, reading: Option<&Reading>) -> Result<(), StoreError>;
+    /// Returns every enabled account currently in the store.
+    ///
     /// # Errors
     /// Returns an error if stored account data cannot be read.
     fn accounts(&self) -> Result<Vec<Account>, StoreError>;
+    /// Returns newest-first readings for one account, capped by `limit`.
+    ///
     /// # Errors
     /// Returns an error if stored readings cannot be read.
     fn history(
@@ -36,11 +51,14 @@ pub trait Repository {
     ) -> Result<Vec<Reading>, StoreError>;
 }
 
+/// SQLite implementation of [`Repository`].
 pub struct SqliteStore {
     connection: Connection,
 }
 
 impl SqliteStore {
+    /// Opens (or creates) the database at `path` and runs migrations.
+    ///
     /// # Errors
     /// Returns an error if the database cannot be opened or migrated.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
@@ -49,8 +67,18 @@ impl SqliteStore {
         Ok(store)
     }
 
+    /// Opens an empty in-memory database (tests and ephemeral callers).
+    ///
     /// # Errors
     /// Returns an error if an in-memory database cannot be initialized.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use interquota_core::store::{Repository, SqliteStore};
+    /// let store = SqliteStore::memory().expect("in-memory store");
+    /// assert!(store.accounts().unwrap().is_empty());
+    /// ```
     pub fn memory() -> Result<Self, StoreError> {
         Self::new(Connection::open_in_memory()?)
     }
@@ -110,6 +138,8 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Returns the newest reading for `account`, if any.
+    ///
     /// # Errors
     /// Returns an error if the latest stored reading cannot be decoded.
     pub fn latest(&self, provider: Provider, account: &str) -> Result<Option<Reading>, StoreError> {
