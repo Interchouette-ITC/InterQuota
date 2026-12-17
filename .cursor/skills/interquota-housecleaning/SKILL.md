@@ -14,8 +14,8 @@ description: >-
 Default scope: `crates/`, `scripts/`, `docs/`, `make/`, `packaging/`,
 `schemas/`, `docker/`, `Makefile`, `.github/workflows/` (plus user-named paths).
 
-Do not invent work under gitignored trees (`docs-dev/`, `.cursor/` plans already
-on disk are fine as the plan destination).
+Do not invent work under gitignored trees (`docs-dev/`, `.cursor/plans/` is the
+plan destination only).
 
 ## Depth
 
