@@ -1,0 +1,19 @@
+<section [class.dark]="dark">
+  <rg-content select="header"></rg-content>
+  @if (loading) {
+    <p [class.mutedDark]="dark">Loading usage...</p>
+  } @else {
+    @if (failed) {
+      <p [class.mutedDark]="dark">Could not read saved usage.</p>
+    } @else {
+      @if (empty) {
+        <p [class.mutedDark]="dark">No current quota data. Check Providers for account details.</p>
+      } @else {
+        <div class="list">
+          <aside><rg-content select="sidebar"></rg-content></aside>
+          <div class="cards"><rg-content select="cards"></rg-content></div>
+        </div>
+      }
+    }
+  }
+</section>

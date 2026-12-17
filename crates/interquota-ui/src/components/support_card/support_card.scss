@@ -1,0 +1,19 @@
+@use "src/components/palette" as *;
+
+.card, .darkCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.card { background: $secondary; }
+.darkCard { background: $secondary-dark; border-color: $border-dark; }
+.card:hover { border-color: $primary; }
+.darkCard:hover { border-color: $primary-dark; }
+header { display: flex; align-items: center; gap: 8px; }
+strong { font-weight: 600; }
+footer { display: flex; align-items: center; gap: 4px; font-size: 12px; color: $muted; }
+.dark { color: $muted-dark; }

@@ -1,0 +1,12 @@
+<article [class.framed]="framed" [class.framedDark]="framedDark">
+  <header>
+    <rg-content select="leading"></rg-content>
+    <rg-content select="refresh"></rg-content>
+    <rg-content select="toggle"></rg-content>
+  </header>
+  <section [class.dark]="dark">
+    @for (item of items; track item) {
+      <rg-content select="item"></rg-content>
+    }
+  </section>
+</article>

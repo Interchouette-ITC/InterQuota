@@ -1,0 +1,3 @@
+// The gap matches GAP in home.rs.
+:host { display: flex; align-items: flex-start; gap: 12px; padding-right: 12px; font-size: 14px; }
+.column { flex: 1; min-width: 0; }

@@ -1,0 +1,10 @@
+<article class="card" [class.darkCard]="dark" [id]="label" [title]="url" (click)="openLink()">
+  <header>
+    <rg-content></rg-content>
+    <strong>{{ label }}</strong>
+  </header>
+  <footer [class.dark]="dark">
+    <rg-content select="open"></rg-content>
+    <p>Open in browser</p>
+  </footer>
+</article>

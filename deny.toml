@@ -1,0 +1,44 @@
+[graph]
+all-features = false
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste is a transitive proc-macro dependency of gpui-component; replacement requires an upstream change" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is required by gpui-pre; no compatible upstream replacement is available" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant is required by zbus 5 through GPUI and the keyring; upstream migration to zbus 6 is pending" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names is required by zbus 5 through GPUI and the keyring; upstream migration to zbus 6 is pending" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive is required by zbus 5 through GPUI and the keyring; upstream migration to zbus 6 is pending" },
+]
+
+[licenses]
+unused-allowed-license = "allow"
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "CC0-1.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "OpenSSL",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+confidence-threshold = 0.8
+exceptions = [
+    { allow = ["0BSD"], crate = "enum-iterator" },
+    { allow = ["0BSD"], crate = "enum-iterator-derive" },
+    { allow = ["Unlicense"], crate = "ksni" },
+    { allow = ["BSL-1.0"], crate = "xxhash-rust" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

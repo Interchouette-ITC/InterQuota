@@ -1,0 +1,9 @@
+<header>
+  <h1>{{ title }}</h1>
+  <p [class.mutedDark]="dark">{{ subtitle }}</p>
+  <div class="actions">
+    @for (action of actions; track action) {
+      <rg-content select="action"></rg-content>
+    }
+  </div>
+</header>

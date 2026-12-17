@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://interchouette.dev/schemas/interquota-v1.schema.json",
+  "title": "InterQuota robot envelope",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "command", "data", "errors", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "interquota.v1"
+    },
+    "generatedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {},
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RobotError"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/RobotMeta"
+    }
+  },
+  "$defs": {
+    "RobotError": {
+      "type": "object",
+      "required": ["errorCode", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "errorCode": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "suggestions": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "RobotMeta": {
+      "type": "object",
+      "required": ["format", "runtime"],
+      "additionalProperties": false,
+      "properties": {
+        "format": { "type": "string", "minLength": 1 },
+        "runtime": {
+          "type": "string",
+          "enum": ["cli", "mcp"]
+        }
+      }
+    },
+    "Freshness": {
+      "type": "object",
+      "required": ["observedAt", "pendingRefresh"],
+      "additionalProperties": false,
+      "properties": {
+        "observedAt": { "type": ["integer", "null"] },
+        "pendingRefresh": { "type": "boolean" }
+      }
+    },
+    "Health": {
+      "type": "string",
+      "enum": ["ok", "warning", "critical", "exhausted", "blocked", "unknown"]
+    },
+    "RobotWindow": {
+      "type": "object",
+      "required": ["label", "title", "resetDescription"],
+      "properties": {
+        "label": { "type": "string" },
+        "title": { "type": "string" },
+        "group": { "type": ["string", "null"] },
+        "remainingPercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "usedPercent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "resetsAt": { "type": ["integer", "null"] },
+        "resetsInSeconds": { "type": ["integer", "null"] },
+        "resetDescription": { "type": "string" },
+        "level": {
+          "type": ["string", "null"],
+          "enum": ["good", "low", "critical", null]
+        }
+      }
+    },
+    "RobotAccountUsage": {
+      "type": "object",
+      "required": [
+        "provider",
+        "accountId",
+        "account",
+        "source",
+        "status",
+        "health",
+        "windows",
+        "freshness"
+      ],
+      "properties": {
+        "provider": { "type": "string" },
+        "accountId": { "type": "string" },
+        "account": { "type": "string" },
+        "source": { "type": "string" },
+        "status": { "type": "string" },
+        "health": { "$ref": "#/$defs/Health" },
+        "worstUsedPercent": { "type": ["number", "null"] },
+        "windows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RobotWindow" }
+        },
+        "freshness": { "$ref": "#/$defs/Freshness" },
+        "note": { "type": ["string", "null"] },
+        "error": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+<article [class.alternate]="alternate" [class.darkAlternate]="alternate && dark">
+  <div class="line" [class.errorLine]="error" [class.warnLine]="warn">
+    <span class="marker" [class.mutedDark]="dark">{{ expanded ? '-' : '+' }}</span>
+    <span class="time" [class.mutedDark]="dark">{{ time }}</span>
+    <span class="level"
+          [class.error]="error" [class.warn]="warn" [class.info]="info" [class.debug]="debug" [class.trace]="trace"
+          [class.errorDark]="error && dark" [class.warnDark]="warn && dark" [class.infoDark]="info && dark"
+          [class.debugDark]="debug && dark" [class.traceDark]="trace && dark">{{ level }}</span>
+    <div class="target" [class.mutedDark]="dark" [class.absent]="compact"><rg-content select="target"></rg-content></div>
+    <div class="message"><rg-content select="message"></rg-content></div>
+  </div>
+  <div class="hit" (click)="toggle()"></div>
+  <div class="copy"><rg-content select="copy"></rg-content></div>
+  <div class="details" [class.detailsDark]="dark" [class.absent]="!expanded"><rg-content select="details"></rg-content></div>
+</article>

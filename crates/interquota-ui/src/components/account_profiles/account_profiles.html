@@ -1,0 +1,11 @@
+<div [class.tight]="tight">
+  @for (profile of profiles; track profile) {
+    <div class="profileGroup" [class.tight]="tight">
+      @if (profile != '0') {
+        <div class="divider" [class.dividerDark]="dark"></div>
+      }
+      <rg-content select="profile"></rg-content>
+    </div>
+  }
+  <rg-content select="more"></rg-content>
+</div>

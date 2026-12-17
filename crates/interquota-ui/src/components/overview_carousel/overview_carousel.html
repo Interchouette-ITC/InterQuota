@@ -1,0 +1,16 @@
+<div>
+  @if (paged) {
+    <rg-content select="previous"></rg-content>
+  }
+  <div class="gauges">
+    @for (gauge of gauges; track gauge) {
+      <div class="gauge"><rg-content select="gauge"></rg-content></div>
+    }
+    @for (pad of padding; track pad) {
+      <div class="pad"></div>
+    }
+  </div>
+  @if (paged) {
+    <rg-content select="next"></rg-content>
+  }
+</div>

@@ -1,0 +1,13 @@
+@use "src/components/palette" as *;
+
+:host {
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  gap: 12px;
+  background: $background;
+  color: $foreground;
+}
+.dark { background: $background-dark; color: $foreground-dark; }
+.absent { display: none; }
+.list { flex: 1; min-height: 0; }

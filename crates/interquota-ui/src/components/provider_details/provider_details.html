@@ -1,0 +1,20 @@
+<div>
+  <rg-content select="icon"></rg-content>
+  @if (leading) {
+    <rg-content select="identities"></rg-content>
+  }
+  @if (fill) {
+    <div class="fill">
+      <div class="name"><rg-content select="name"></rg-content></div>
+      <div class="description" [class.dark]="dark"><rg-content select="description"></rg-content></div>
+    </div>
+  } @else {
+    <div class="fixed" [style.width.px]="width">
+      <div class="name"><rg-content select="name"></rg-content></div>
+      <div class="description" [class.dark]="dark"><rg-content select="description"></rg-content></div>
+    </div>
+  }
+  @if (!leading) {
+    <rg-content select="identities"></rg-content>
+  }
+</div>

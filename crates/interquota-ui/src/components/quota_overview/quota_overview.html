@@ -1,0 +1,11 @@
+<section [class.dark]="dark">
+  <header>
+    <div class="title">Quota overview</div>
+    <rg-content select="order"></rg-content>
+  </header>
+  <p [class.mutedDark]="dark">{{ caption }}</p>
+  <rg-content select="body"></rg-content>
+  @if (hasReset) {
+    <p [class.mutedDark]="dark"><rg-content select="reset"></rg-content></p>
+  }
+</section>

@@ -1,0 +1,19 @@
+<article>
+  <section>
+    <h2>Why support InterQuota?</h2>
+    <rg-content select="author"></rg-content>
+    @for (reason of reasons; track reason) {
+      <div class="bullet">•<span>{{ reason }}</span></div>
+    }
+    <p [class.dark]="dark">Backing development keeps the tool maintained and speeds the roadmap. Support is entirely optional: the app stays fully usable without it.</p>
+  </section>
+  <section>
+    <h2>Support now</h2>
+    <p [class.dark]="dark">One-time or recurring contributions while the project is in active development.</p>
+    <div class="cards" [class.narrow]="narrow">
+      <rg-content select="coffee"></rg-content>
+      <rg-content select="paypal"></rg-content>
+      <rg-content select="revolut"></rg-content>
+    </div>
+  </section>
+</article>

@@ -1,0 +1,6 @@
+:host { display: flex; gap: 12px; padding: 8px 0; }
+.stacked { flex-direction: column; }
+.inline { align-items: center; }
+.profile { display: flex; min-width: 0; gap: 12px; align-items: center; }
+.grow { flex: 1; }
+.details { min-width: 0; flex: 1; }

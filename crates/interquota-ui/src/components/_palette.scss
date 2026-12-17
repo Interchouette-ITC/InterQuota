@@ -1,0 +1,25 @@
+// GPUI styles are resolved at build time. Keep these in sync with theme.rs.
+$background: #f8f6fc;
+$background-dark: #0d0d10;
+$foreground: #160430;
+$foreground-dark: #f1ecfa;
+$muted: #5e5470;
+$muted-dark: #b3a6cc;
+$border: #e4dcf0;
+$border-dark: #34195c;
+$row: #ffffff;
+$row-dark: #12052a;
+$surface: #ffffff;
+$surface-dark: #1a0838;
+$secondary: #efeaf7;
+$secondary-dark: #1f0b3d;
+$warning: #964b12;
+$warning-dark: #e8954a;
+$primary: #3e008e;
+$primary-dark: #a76ef5;
+$critical: #ef4444;
+// Critical red at 50% and 8% over $row / $row-dark.
+$critical-border: #f7a2a2;
+$critical-border-dark: #812537;
+$critical-tint: #fef0f0;
+$critical-tint-dark: #240a2c;

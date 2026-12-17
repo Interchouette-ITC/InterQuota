@@ -1,0 +1,23 @@
+<footer [class.dark]="dark">
+  <div class="support">
+    <div class="link heart" title="Support development" (click)="openSupport()">
+      <rg-content select="heart"></rg-content>
+      Support
+    </div>
+  </div>
+  {{ product }}
+  <div class="link" [title]="repository" (click)="openRepository()">{{ version }}</div>
+  {{ separator }}
+  <div class="link" title="About InterQuota" (click)="openAbout()">About</div>
+  @if (hasUsage) {
+    <div class="usage">
+      <strong>System</strong>
+      <span>{{ system }}</span>
+      <span>-</span>
+      <strong>App</strong>
+      <span>{{ app }}</span>
+    </div>
+  } @else {
+    <div class="usage"></div>
+  }
+</footer>

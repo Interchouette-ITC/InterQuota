@@ -1,0 +1,15 @@
+<section [class.dark]="dark" [class.compact]="compact">
+  <rg-content select="header"></rg-content>
+  <rg-content select="toolbar"></rg-content>
+  <div class="panel" [class.panelDark]="dark">
+    <div class="head" [class.headDark]="dark" [class.absent]="!hasRows">
+      <span class="time">Time</span>
+      <span class="level">Level</span>
+      <span class="target" [class.absent]="compact">Target</span>
+      <span>Message</span>
+    </div>
+    <div class="empty" [class.emptyDark]="dark" [class.absent]="hasRows">{{ empty }}</div>
+    <div class="stream" [class.absent]="!hasRows"><rg-content select="stream"></rg-content></div>
+  </div>
+  <p class="meta" [class.mutedDark]="dark">{{ summary }}</p>
+</section>

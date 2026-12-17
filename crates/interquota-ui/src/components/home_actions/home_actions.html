@@ -1,0 +1,15 @@
+<switch
+  id="home-quota-used"
+  [label]="used ? 'Used' : 'Left'"
+  title="Switch between remaining and used quota"
+  [checked]="used"
+  (change)="toggleUsed()"
+></switch>
+<button
+  id="home-refresh"
+  icon="RefreshCw"
+  label="Refresh all"
+  title="Refresh every account"
+  [loading]="refreshing"
+  (click)="refreshAll()"
+></button>

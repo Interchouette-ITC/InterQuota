@@ -1,0 +1,4 @@
+@use "src/components/palette" as *;
+
+:host { display: flex; align-items: flex-end; height: 40px; padding: 0 20px; background: $background; border-bottom: 1px solid $border; }
+.dark { background: $background-dark; border-color: $border-dark; }

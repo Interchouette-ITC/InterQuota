@@ -1,0 +1,10 @@
+<div>
+  <div class="track" [class.trackDark]="dark" [class.fromRight]="fromRight">
+    @if (reported) {
+      <div class="fill" [style.width.%]="percent" [style.background]="color"></div>
+    }
+  </div>
+  @if (reported) {
+    <div class="tick" [class.tickDark]="dark"></div>
+  }
+</div>

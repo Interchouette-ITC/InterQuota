@@ -1,0 +1,9 @@
+@use "src/components/palette" as *;
+
+:host { height: 62px; flex-shrink: 0; justify-content: center; gap: 4px; }
+header, footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+footer { font-size: 12px; }
+.label { min-width: 0; font-weight: 500; }
+span { flex-shrink: 0; color: $muted; font-size: 12px; }
+strong { flex-shrink: 0; font-weight: 500; }
+.dark { color: $muted-dark; }

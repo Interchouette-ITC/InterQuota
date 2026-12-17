@@ -1,0 +1,10 @@
+@use "src/components/palette" as *;
+
+:host { padding: 4px 10px; border: 1px solid #d4d4d8; border-radius: 999px; font-size: 11px; font-weight: 600; color: #6e6e78; }
+.dark { border-color: #2e2e34; color: #8a8a94; }
+.active { color: #ffffff; }
+.allOn { background: $primary; border-color: $primary; }
+.errorOn { background: #d9505a; border-color: #d9505a; }
+.warnOn { background: #c99a3a; border-color: #c99a3a; }
+.infoOn { background: #45454d; border-color: #45454d; }
+.debugOn { background: #6e6e78; border-color: #6e6e78; }

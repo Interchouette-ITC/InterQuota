@@ -1,0 +1,5 @@
+@use "src/components/palette" as *;
+
+// The wordmark keeps a white bar in both themes.
+:host { display: flex; align-items: center; height: 47px; padding: 0 20px; background: $row; border-bottom: 1px solid $border; }
+.dark { border-color: $border-dark; }

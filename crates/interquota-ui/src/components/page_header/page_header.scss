@@ -1,0 +1,8 @@
+@use "src/components/palette" as *;
+
+:host { flex-shrink: 0; }
+header { display: flex; align-items: flex-end; gap: 12px; height: 32px; }
+h1 { font-size: 20px; font-weight: 700; }
+p { flex: 1; min-width: 0; padding-bottom: 2px; font-size: 14px; color: $muted; }
+.mutedDark { color: $muted-dark; }
+.actions { display: flex; align-items: center; gap: 12px; }

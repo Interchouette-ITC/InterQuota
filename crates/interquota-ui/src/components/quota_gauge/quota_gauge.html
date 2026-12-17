@@ -1,0 +1,10 @@
+<figure [id]="providerId" [title]="providerName">
+  <span [style.color]="color">{{ label }}</span>
+  <div class="column">
+    <div class="track" [class.trackDark]="dark">
+      <div class="fill" [style.height.%]="percent" [style.background]="color"></div>
+    </div>
+    <div class="tick" [class.tickDark]="dark"></div>
+  </div>
+  <rg-content select="icon"></rg-content>
+</figure>

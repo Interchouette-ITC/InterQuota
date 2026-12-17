@@ -1,0 +1,11 @@
+@use "src/components/palette" as *;
+
+:host { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+span { font-size: 12px; }
+.column { position: relative; display: flex; height: 40px; width: 12px; }
+.track { display: flex; align-items: flex-end; height: 100%; width: 12px; border-radius: 9999px; background: $border; }
+.trackDark { background: $border-dark; }
+.fill { width: 100%; border-radius: 9999px; }
+// A discreet 50% tick on the left of the gauge.
+.tick { position: absolute; top: 50%; right: 100%; margin-right: 2px; width: 3px; height: 1px; background: $muted; opacity: 0.45; }
+.tickDark { background: $muted-dark; }

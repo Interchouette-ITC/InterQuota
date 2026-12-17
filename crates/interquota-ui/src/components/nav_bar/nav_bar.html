@@ -1,0 +1,5 @@
+<nav [class.dark]="dark">
+  @for (tab of tabs; track tab) {
+    <rg-content select="tab"></rg-content>
+  }
+</nav>

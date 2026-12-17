@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=InterQuota
+Comment=Coding-agent quota monitor
+Exec=interquota-ui
+Icon=interquota
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=InterQuota

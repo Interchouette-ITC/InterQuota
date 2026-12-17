@@ -1,0 +1,7 @@
+<div [class.dialog]="dialog" [class.dialogDark]="dialogDark">
+  <rg-content select="first"></rg-content>
+  <rg-content select="second"></rg-content>
+  @if (spaced) {
+    <div class="spacer" [style.width.px]="spacer"></div>
+  }
+</div>

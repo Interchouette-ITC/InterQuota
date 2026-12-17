@@ -1,0 +1,14 @@
+<div>
+  <div class="levels">
+    @for (chip of chips; track chip) {
+      <rg-content select="chip"></rg-content>
+    }
+  </div>
+  <div class="search"><rg-content select="search"></rg-content></div>
+  <div class="actions">
+    <rg-content select="follow"></rg-content>
+    @for (action of actions; track action) {
+      <rg-content select="action"></rg-content>
+    }
+  </div>
+</div>

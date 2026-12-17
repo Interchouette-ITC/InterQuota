@@ -1,0 +1,9 @@
+// Brand colors from theme.rs: VIOLET, LIGHT_BACKGROUND, DEEP_PURPLE, LAVENDER.
+:host { display: flex; align-items: center; flex-shrink: 0; height: 31px; padding: 0 20px; font-size: 12px; border-top: 1px solid #54267a; background: #f8f6fc; color: #160430; }
+.dark { background: #160430; color: #ece7f4; }
+.support { flex: 1; }
+.link { cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.heart { display: flex; align-items: center; gap: 4px; }
+.usage { flex: 1; display: flex; justify-content: flex-end; gap: 4px; padding-left: 16px; }
+strong { font-weight: 600; }

@@ -1,0 +1,165 @@
+name: Rolling pre-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rolling-pre-release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  validate:
+    name: Require dev
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Check branch
+        env:
+          REF: ${{ github.ref }}
+        run: test "$REF" = refs/heads/dev || { echo "Pre-release requires the dev branch" >&2; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Workspace version
+        id: meta
+        run: echo "version=$(make -s version)" >> "$GITHUB_OUTPUT"
+
+  ci-rust:
+    name: CI rust
+    needs: validate
+    uses: ./.github/workflows/ci-rust.yml
+    secrets: inherit
+
+  build-archives:
+    name: Build archives
+    needs: [validate, ci-rust]
+    uses: ./.github/workflows/release-build.yml
+    # Rolling archive names omit SemVer so the pre-release tag can overwrite them.
+    with:
+      version: ""
+    secrets: inherit
+
+  build-installers:
+    name: Build installers
+    needs: [validate, ci-rust]
+    uses: ./.github/workflows/release-installers.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+    secrets: inherit
+
+  docker:
+    name: Push MCP :dev
+    needs: [validate, ci-rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build :dev image
+        run: make docker-build-dev
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Push :dev to Docker Hub
+        run: make docker-push-dev-hub
+      - name: Log in to GHCR (personal)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_PAT }}
+      - name: Push :dev to personal GHCR
+        run: make docker-push-dev-ghcr-personal
+      - name: Log in to GHCR (Interchouette / ITC)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME_ITC }}
+          password: ${{ secrets.GHCR_PAT_ITC }}
+      - name: Push :dev to Interchouette and ITC GHCR
+        run: make docker-push-dev-ghcr-itc
+
+  publish:
+    name: Publish rolling pre-release
+    needs: [validate, build-archives, build-installers, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-archive-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-installer-*
+          path: dist
+          merge-multiple: true
+      - name: Publish rolling pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          TAG: interquota-pre-release
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -la
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.sha256|SHA256SUMS) continue ;;
+            esac
+            if [ ! -f "${f}.sha256" ]; then
+              sha256sum "$f" >"${f}.sha256"
+            fi
+          done
+          cat ./*.sha256 | sort -k2 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          NOTES="$(cat <<EOF
+Development build from ${SHA} (workspace ${VERSION}).
+
+Includes portable archives for five targets, native installers (deb, rpm,
+AppImage, NSIS, MSI, dual macOS DMGs when the matrix succeeds), and the
+interquota-mcp container image tagged :dev (not :latest).
+
+Artifacts are unsigned / ad-hoc. On macOS use Open Anyway; on Windows
+SmartScreen may warn until Authenticode signing is wired.
+EOF
+)"
+          releases="$(gh api --paginate "repos/$GH_REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | "\(.prerelease) \(.draft)"')"
+          if [ -n "$releases" ] && [ "$releases" != "true false" ]; then
+            echo "Existing release is not a published pre-release" >&2
+            exit 1
+          fi
+          refs="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .ref')"
+          if [ -n "$refs" ]; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          fi
+          if [ -z "$releases" ]; then
+            gh release create "$TAG" --verify-tag --prerelease --title "InterQuota pre-release" --notes "$NOTES"
+          else
+            gh release edit "$TAG" --prerelease --title "InterQuota pre-release" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" ./* --clobber

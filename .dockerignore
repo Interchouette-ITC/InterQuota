@@ -1,0 +1,10 @@
+/target
+/.git
+/.cursor
+/.github
+/docs
+/dist
+/packaging
+**/target
+**/*.md
+!LICENSE

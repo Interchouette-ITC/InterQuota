@@ -1,0 +1,9 @@
+<div>
+  <header>
+    <strong>{{ provider }}</strong>
+    @if (hasLabel) {
+      <em [class.labelDark]="dark"><rg-content select="label"></rg-content></em>
+    }
+  </header>
+  <span [class.dark]="dark"><rg-content select="status"></rg-content></span>
+</div>

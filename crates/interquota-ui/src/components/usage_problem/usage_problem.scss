@@ -1,0 +1,5 @@
+@use "src/components/palette" as *;
+
+:host { display: flex; flex-direction: column; margin: 8px 0; padding: 8px; gap: 4px; border-radius: 8px; border: 1px solid $critical-border; background: $critical-tint; font-size: 12px; }
+.dark { border-color: $critical-border-dark; background: $critical-tint-dark; }
+strong { font-weight: 600; color: $critical; }

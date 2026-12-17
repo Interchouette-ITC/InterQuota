@@ -1,0 +1,14 @@
+<section>
+  @if (failed) {
+    <p>Could not read saved usage.</p>
+  } @else {
+    @if (empty) {
+      <p>No current quota data. Check Providers for account details.</p>
+    } @else {
+      <div class="overview"><rg-content select="overview"></rg-content></div>
+      @for (card of cards; track card) {
+        <rg-content select="card"></rg-content>
+      }
+    }
+  }
+</section>

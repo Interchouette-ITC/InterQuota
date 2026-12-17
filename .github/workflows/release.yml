@@ -1,0 +1,218 @@
+# Stable release: portable archives, native installers, MCP image, attestations.
+# Triggers on a published GitHub Release, or workflow_dispatch from the vX.Y.Z tag
+# to resume an idempotent upload (--clobber). Never move the tag to resume.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  prepare:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Require a tag ref
+        if: github.ref_type != 'tag'
+        run: |
+          echo "release must run on a tag (dispatch it from the vX.Y.Z tag), got ${{ github.ref }}"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag is immutable and matches workspace version
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "tag $TAG is not vMAJOR.MINOR.PATCH"
+            exit 1
+          }
+          TAG_COMMIT="$(git ls-remote origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}" | awk 'END{print $1}')"
+          [ "$TAG_COMMIT" = "$SHA" ] || {
+            echo "tag $TAG now points to $TAG_COMMIT, run was started for $SHA; tags must not move"
+            exit 1
+          }
+          make version-check "TAG=$TAG"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: GitHub Release exists and is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          STATE="$(gh release view "$TAG" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')" \
+            || { echo "no GitHub Release for $TAG; create and publish it first"; exit 1; }
+          read -r DRAFT PRERELEASE <<<"$STATE"
+          [ "$DRAFT" = false ] || { echo "the $TAG release is still a draft"; exit 1; }
+          [ "$PRERELEASE" = false ] || {
+            echo "the $TAG release is marked as a prerelease; stable pipeline publishes only full releases"
+            exit 1
+          }
+
+  ci-rust:
+    name: CI rust
+    needs: prepare
+    uses: ./.github/workflows/ci-rust.yml
+    secrets: inherit
+
+  ci-docs:
+    name: CI docs
+    needs: prepare
+    uses: ./.github/workflows/ci-docs.yml
+    secrets: inherit
+
+  ci-cross:
+    name: CI cross-platform
+    needs: prepare
+    uses: ./.github/workflows/ci-cross-platform.yml
+    secrets: inherit
+
+  build-archives:
+    name: Build archives
+    needs: [prepare, ci-rust, ci-docs, ci-cross]
+    uses: ./.github/workflows/release-build.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+    secrets: inherit
+
+  build-installers:
+    name: Build installers
+    needs: [prepare, ci-rust, ci-docs, ci-cross]
+    uses: ./.github/workflows/release-installers.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+    secrets: inherit
+
+  docker:
+    name: Push MCP image
+    needs: [prepare, ci-rust, ci-docs, ci-cross]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build versioned image
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.version }}
+        run: make docker-build-release
+      - name: Tag latest
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.version }}
+        run: make docker-tag-latest
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Push version and latest to Docker Hub
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.version }}
+        run: |
+          make docker-push-release-hub
+          make docker-push-latest-hub
+      - name: Log in to GHCR (personal)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_PAT }}
+      - name: Push version and latest to personal GHCR
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.version }}
+        run: |
+          make docker-push-release-ghcr-personal
+          make docker-push-latest-ghcr-personal
+      - name: Log in to GHCR (Interchouette / ITC)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME_ITC }}
+          password: ${{ secrets.GHCR_PAT_ITC }}
+      - name: Push version and latest to Interchouette and ITC GHCR
+        env:
+          IMAGE_TAG: ${{ needs.prepare.outputs.version }}
+        run: |
+          make docker-push-release-ghcr-itc
+          make docker-push-latest-ghcr-itc
+
+  publish-assets:
+    name: Upload release assets
+    needs: [prepare, build-archives, build-installers, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-archive-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-installer-*
+          path: dist
+          merge-multiple: true
+      - name: Build SHA256SUMS and attest
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -la
+          # Prefer per-archive sidecars; rebuild any missing ones for installers.
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.sha256|SHA256SUMS) continue ;;
+            esac
+            if [ ! -f "${f}.sha256" ]; then
+              sha256sum "$f" >"${f}.sha256"
+            fi
+          done
+          cat ./*.sha256 | sort -k2 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+      - name: Upload to the ${{ needs.prepare.outputs.tag }} release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd dist
+          gh release upload "$TAG" ./* --clobber

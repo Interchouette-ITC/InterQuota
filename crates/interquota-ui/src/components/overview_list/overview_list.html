@@ -1,0 +1,8 @@
+<div>
+  @for (row of rows; track row) {
+    <rg-content select="row"></rg-content>
+  }
+  @if (empty) {
+    <p [class.mutedDark]="dark">No current quota saved</p>
+  }
+</div>

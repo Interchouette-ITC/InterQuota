@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/interquota-core",
+    "crates/interquota-cli",
+    "crates/interquota-mcp",
+    "crates/interquota-ui",
+]
+default-members = [
+    "crates/interquota-core",
+    "crates/interquota-cli",
+    "crates/interquota-mcp",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+authors = ["Interchouette"]
+repository = "https://github.com/Interchouette-ITC/InterQuota"
+
+[workspace.dependencies]
+interquota-core = { path = "crates/interquota-core" }
+interquota-mcp = { path = "crates/interquota-mcp" }
+anyhow = "1.0.100"
+axum = "0.8.8"
+clap = { version = "4.5.53", features = ["derive"] }
+clap_complete = "4.5.61"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+base64 = "0.23.1"
+jiff = "1.1.1"
+dirs = "7.0.0"
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "form",
+    "json",
+    "rustls",
+] }
+rmcp = { version = "3.15.0", default-features = false, features = [
+    "macros",
+    "schemars",
+    "server",
+    "transport-io",
+    "transport-streamable-http-server",
+] }
+subtle = "2.6.1"
+tokio = { version = "1.54.2", features = [
+    "time",
+    "rt",
+    "rt-multi-thread",
+    "macros",
+    "io-std",
+    "process",
+] }
+tokio-util = "0.7.17"
+urlencoding = "2.1.3"
+keyring = { version = "4.2.0", features = ["apple-native-keyring-store"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+thiserror = "2.0.21"
+num-traits = "0.2.19"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }

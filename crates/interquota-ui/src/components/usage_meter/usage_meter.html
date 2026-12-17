@@ -1,0 +1,17 @@
+<section>
+  <header>
+    <div class="label"><rg-content select="label"></rg-content></div>
+    @if (hasReset) {
+      <span [class.dark]="dark"><rg-content select="reset"></rg-content></span>
+    }
+  </header>
+  <rg-content select="bar"></rg-content>
+  <footer>
+    <span [class.dark]="dark">{{ left }}</span>
+    @if (reported) {
+      <strong [style.color]="color">{{ available }}</strong>
+    } @else {
+      <span [class.dark]="dark">Not reported</span>
+    }
+  </footer>
+</section>

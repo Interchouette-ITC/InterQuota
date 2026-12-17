@@ -1,0 +1,31 @@
+@use "src/components/palette" as *;
+
+:host { position: relative; width: 100%; font-size: 12px; }
+.copy { position: absolute; top: 0; right: 0; width: 36px; height: 29px; align-items: center; justify-content: center; }
+// Only the summary toggles details; the copy button and selectable details stay outside the hit area.
+.hit { position: absolute; top: 0; left: 0; right: 36px; height: 29px; cursor: pointer; }
+.hit:hover { background: hsla(0, 0%, 50%, 0.08); }
+.alternate { background: #f4f4f6; }
+.darkAlternate { background: #16161a; }
+.line { display: flex; flex-direction: row; align-items: center; gap: 12px; height: 29px; padding: 0 44px 0 13px; }
+.errorLine { border-left: 2px solid #d9505a; padding-left: 11px; }
+.warnLine { border-left: 2px solid #c99a3a; padding-left: 11px; }
+.marker { width: 10px; flex-shrink: 0; color: #8a8a94; }
+.time { width: 90px; flex-shrink: 0; color: #8a8a94; }
+.level { width: 54px; flex-shrink: 0; font-weight: 700; }
+.target { width: 112px; flex-shrink: 0; color: #8a8a94; }
+.message { flex: 1; min-width: 0; }
+.mutedDark { color: #8a8a94; }
+.error { color: #b3262f; }
+.warn { color: #8a5d0a; }
+.info { color: #45454d; }
+.debug { color: #6e6e78; }
+.trace { color: #6e6e78; }
+.errorDark { color: #f0727a; }
+.warnDark { color: #e3b75a; }
+.infoDark { color: #c8c8d0; }
+.debugDark { color: #8a8a94; }
+.traceDark { color: #8a8a94; }
+.details { padding: 4px 14px 10px 35px; color: #5a5a64; }
+.detailsDark { color: #a8a8b2; }
+.absent { display: none; }

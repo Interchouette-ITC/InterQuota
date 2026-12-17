@@ -1,0 +1,6 @@
+@use "src/components/palette" as *;
+
+:host { display: flex; justify-content: space-between; gap: 16px; }
+span { color: $muted; }
+.dark { color: $muted-dark; }
+strong { font-weight: 600; }
