@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/header_view.rs"));
 
+/// Renders this component.
 pub fn render(
     clock: impl IntoElement,
     brand: impl IntoElement,

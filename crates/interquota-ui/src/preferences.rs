@@ -9,9 +9,12 @@ use crate::providers::name;
 const PROVIDER_ORDER_FILE: &str = "provider-order";
 const HOME_COLUMNS_PREFIX: &str = "home-columns";
 const HOME_CARD_PREFIX: &str = "home-card";
+/// Maximum home-grid columns.
 pub const HOME_MAX_COLUMNS: usize = 3;
+/// Saved relative widths for home columns.
 pub type HomeColumnSizes = [usize; HOME_MAX_COLUMNS];
 
+/// Saved home-card placement.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct HomeCard {
     pub provider: Provider,
@@ -39,6 +42,7 @@ fn save(file: &str, value: &str) -> io::Result<()> {
         .and_then(|()| fs::write(&path, value))
 }
 
+/// Saved provider card order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProviderOrder([Provider; Provider::ALL.len()]);
 
@@ -450,6 +454,7 @@ struct Choices {
     cards_expanded: bool,
 }
 
+/// Desktop preference section id.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DesktopSection {
     Clock,

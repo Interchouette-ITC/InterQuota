@@ -1,11 +1,14 @@
 //! CLI errors with stable codes and recovery suggestions.
+//!
+//! Human mode prints `message` plus each suggestion on stderr. JSON/Markdown
+//! mode wraps the same fields in a robot envelope via [`crate::output::print_error`].
 
 use crate::exit::Code;
 
 /// A CLI failure that can be rendered for humans or JSON.
 #[derive(Debug)]
 pub struct CliError {
-    /// Stable machine-readable code.
+    /// Stable machine-readable code (for example `unknown_provider`).
     pub error_code: String,
     /// Human message without secrets.
     pub message: String,

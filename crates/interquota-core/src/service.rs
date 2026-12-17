@@ -1,4 +1,4 @@
-//! Import, refresh, connect, and disconnect flows over a [`Repository`].
+//! Import, refresh, connect, and disconnect flows over a [`crate::store::Repository`].
 
 use crate::connection::{self, ConnectedAccount, ConnectionError};
 use crate::model::{Account, AccountSource, AccountStatus, Provider, Reading};

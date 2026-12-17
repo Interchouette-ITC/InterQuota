@@ -1,5 +1,6 @@
 mod connect;
 mod identity;
+/// Drag-and-drop reorder helpers for provider cards.
 pub mod reorder;
 
 use crate::preferences::{ProviderOrder, Views};
@@ -876,6 +877,7 @@ fn open_store() -> Result<SqliteStore, String> {
         .map_err(|error| format!("Could not open the account database: {error}"))
 }
 
+/// Builds tray usage cards for an account.
 pub fn tray_usage() -> Result<Vec<(Account, Reading)>, String> {
     read_tray_usage(&open_store()?, jiff::Timestamp::now().as_second())
 }
@@ -897,6 +899,7 @@ pub fn usage_changed(cx: &mut gpui::App) {
     cx.set_global(UsageRevision(next));
 }
 
+/// Builds home usage cards for an account.
 pub fn home_usage() -> Result<AccountUsage, String> {
     read_home_usage(&open_store()?)
 }

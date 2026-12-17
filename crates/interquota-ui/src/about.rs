@@ -14,6 +14,7 @@ use gpui_kit::component::{
 
 use crate::{branding, components};
 
+/// `GitHub` repository URL shown in About.
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 const INTERCHOUETTE: &str = "https://interchouette.net";

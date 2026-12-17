@@ -5,6 +5,7 @@ use super::{
 use crate::model::{AccountStatus, Provider, UsageWindow, remaining_from_used};
 use crate::ports::{ReadError, ReaderContext, request_json, required_json, token};
 
+/// Local Codex / `ChatGPT` auth reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {

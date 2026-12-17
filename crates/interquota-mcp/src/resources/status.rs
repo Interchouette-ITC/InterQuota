@@ -6,10 +6,11 @@ use rmcp::ErrorData;
 
 use crate::tools;
 
-/// Serializes compact status for one provider.
+/// Serializes compact account usage for one provider slug as pretty JSON.
 ///
 /// # Errors
-/// Returns an MCP error when the provider is unknown or storage fails.
+/// Returns an MCP error when the provider is unknown, the database cannot be
+/// opened, or serialization fails.
 pub fn status_resource(slug: &str) -> Result<String, ErrorData> {
     let provider = Provider::from_slug(slug)
         .ok_or_else(|| ErrorData::invalid_params(format!("Unknown provider `{slug}`"), None))?;

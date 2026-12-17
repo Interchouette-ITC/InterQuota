@@ -1,4 +1,8 @@
 //! Tool handlers shared by the MCP server.
+//!
+//! Each tool returns a structured [`rmcp::model::CallToolResult`] whose JSON
+//! body is an [`interquota_core::robot::RobotEnvelope`] (`schemaVersion`
+//! `interquota.v1`).
 
 mod get_history;
 mod get_resets;
@@ -21,10 +25,11 @@ pub use list_accounts::run as list_accounts;
 pub use list_providers::run as list_providers;
 pub use usage_status::run as usage_status;
 
-/// Opens the shared account database.
+/// Opens the shared account database at [`paths::database_path`].
 ///
 /// # Errors
-/// Returns a structured tool error when the database cannot be opened.
+/// Returns a structured tool error when the path cannot be resolved or the
+/// database cannot be opened.
 #[allow(
     clippy::result_large_err,
     reason = "rmcp CallToolResult is the protocol error type"
@@ -46,10 +51,24 @@ pub fn open_store() -> Result<SqliteStore, CallToolResult> {
     })
 }
 
-/// Parses an optional provider slug.
+/// Parses an optional provider slug into an [`interquota_core::Provider`].
+///
+/// `None` means "all providers". An empty or unknown slug becomes a tool error.
 ///
 /// # Errors
 /// Returns a structured tool error when the slug is unknown.
+///
+/// # Examples
+///
+/// ```
+/// use interquota_mcp::tools::parse_provider;
+/// assert!(parse_provider(None).unwrap().is_none());
+/// assert_eq!(
+///     parse_provider(Some("claude")).unwrap().unwrap().slug(),
+///     "claude"
+/// );
+/// assert!(parse_provider(Some("not-a-provider")).is_err());
+/// ```
 #[allow(
     clippy::result_large_err,
     reason = "rmcp CallToolResult is the protocol error type"
@@ -67,6 +86,8 @@ pub fn parse_provider(slug: Option<&str>) -> Result<Option<Provider>, CallToolRe
 }
 
 /// Builds a successful structured tool result.
+///
+/// `command` becomes the envelope `command` field; `data` is the payload.
 #[must_use]
 pub fn tool_ok(command: &str, data: Value) -> CallToolResult {
     let envelope = RobotEnvelope::new(
@@ -91,6 +112,9 @@ pub fn tool_ok(command: &str, data: Value) -> CallToolResult {
 }
 
 /// Builds a tool-level error with structured content.
+///
+/// `code` is a stable machine-readable error code; `suggestions` list recovery
+/// steps for agents.
 #[must_use]
 pub fn tool_error(
     code: impl Into<String>,

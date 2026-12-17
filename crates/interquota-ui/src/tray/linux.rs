@@ -25,6 +25,7 @@ use crate::branding::icons;
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ITEM: &str = "/StatusNotifierItem";
 
+/// Starts the Linux tray integration.
 pub fn start<V: Render + 'static>(
     dashboard: WindowHandle<V>,
     requests: UnboundedSender<Request>,

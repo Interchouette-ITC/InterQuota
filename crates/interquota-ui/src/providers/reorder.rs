@@ -12,6 +12,7 @@ use interquota_core::{Account, Provider};
 
 use super::{name, provider_icon};
 
+/// Item currently dragged in the reorder UI.
 #[derive(Clone)]
 pub enum DraggedItem {
     Provider(Provider),
@@ -56,6 +57,7 @@ impl Render for DragLabel {
     }
 }
 
+/// Renders the drag grip icon.
 pub fn grip_icon(provider: Provider, size: f32, cx: &App) -> Div {
     let theme = cx.theme();
     div()
@@ -81,6 +83,7 @@ pub fn grip_icon(provider: Provider, size: f32, cx: &App) -> Div {
         )
 }
 
+/// Drag handle for a provider card.
 pub fn handle(provider: Provider, content: Div) -> impl IntoElement {
     content
         .id("reorder-handle")
@@ -93,6 +96,7 @@ pub fn handle(provider: Provider, content: Div) -> impl IntoElement {
         })
 }
 
+/// Drag handle for a home account card.
 pub fn account_handle(account: &Account, content: Div) -> impl IntoElement {
     content
         .id("reorder-handle")
@@ -111,6 +115,7 @@ pub fn account_handle(account: &Account, content: Div) -> impl IntoElement {
         )
 }
 
+/// Live reorder preview state.
 #[derive(Clone, Default)]
 pub struct Preview(Rc<Cell<Option<(usize, usize)>>>);
 

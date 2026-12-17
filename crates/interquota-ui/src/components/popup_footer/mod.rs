@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/popup_footer_view.rs"));
 
+/// Renders this component.
 pub fn render(
     dark: bool,
     quit: impl IntoElement,

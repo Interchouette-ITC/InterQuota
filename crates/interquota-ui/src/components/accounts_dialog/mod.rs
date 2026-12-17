@@ -5,6 +5,7 @@ include!(concat!(
     "/rangular/accounts_dialog_view.rs"
 ));
 
+/// Renders this component.
 pub fn render(dark: bool, rows: impl IntoIterator<Item = impl IntoElement>) -> gpui::AnyElement {
     let (rows, row) = super::each(rows);
     let empty = matches!(&rows, rangular::host::Value::List(rows) if rows.is_empty());

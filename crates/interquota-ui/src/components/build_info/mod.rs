@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/build_info_view.rs"));
 
+/// Renders this component.
 pub fn render(dark: bool, version: &str) -> gpui::AnyElement {
     let build = if cfg!(debug_assertions) {
         "Development"

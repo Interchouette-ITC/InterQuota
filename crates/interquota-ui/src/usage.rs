@@ -12,14 +12,18 @@ use crate::preferences::{OverviewOrder, ProviderOrder, QuotaDisplay, Surface};
 use crate::providers::{account_label, name, provider_icon, reorder, status_label};
 use crate::{components, datetime, quota};
 
+/// Per-account usage summary for overview cards.
 pub type Summary = Result<Vec<(Account, Reading)>, String>;
 
 /// Returns the click handler that shows an overview page.
 pub type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+/// Callback invoked when the usage page changes.
 pub type PageListener<'a> = &'a dyn Fn(usize) -> ClickHandler;
 
+/// Regex for parsing time-left fragments.
 pub const TIME_PATTERN: &str = "%-d %b %H:%M";
 
+/// Aggregated overview of provider quotas.
 #[derive(Default)]
 pub struct Overview {
     providers: Vec<(Provider, u8)>,

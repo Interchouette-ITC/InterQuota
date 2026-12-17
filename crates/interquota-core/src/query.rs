@@ -1,4 +1,4 @@
-//! Read façade over stored accounts and local presence detection.
+//! Read facade over stored accounts and local presence detection.
 
 use crate::model::{Account, AccountSource, Provider, Reading};
 use crate::ports::ReaderContext;

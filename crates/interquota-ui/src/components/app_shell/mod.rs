@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/app_shell_view.rs"));
 
+/// Renders this component.
 pub fn render(
     header: impl IntoElement,
     page: impl IntoElement,

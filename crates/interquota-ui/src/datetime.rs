@@ -5,15 +5,18 @@ use gpui::{
 use gpui_kit::component::tooltip::Tooltip;
 use jiff::{Timestamp, tz::TimeZone};
 
+/// Formats a unix timestamp for display.
 pub fn format(time: Timestamp, zone: &TimeZone, pattern: &str) -> String {
     let local = time.to_zoned_datetime(zone.clone());
     format!("{} {}", local.strftime("%a"), local.strftime(pattern))
 }
 
+/// Formats a timestamp in the local zone.
 pub fn format_local(time: Timestamp, pattern: &str) -> String {
     format(time, &TimeZone::system(), pattern)
 }
 
+/// Returns the emphasized time-left fragment.
 pub fn emphasis() -> HighlightStyle {
     HighlightStyle {
         font_weight: Some(FontWeight::MEDIUM),
@@ -21,6 +24,7 @@ pub fn emphasis() -> HighlightStyle {
     }
 }
 
+/// Human-readable time-left label.
 pub fn label(prefix: impl Into<String>, time: Option<String>) -> StyledText {
     let mut text = prefix.into();
     let Some(time) = time else {

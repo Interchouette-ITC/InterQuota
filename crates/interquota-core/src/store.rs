@@ -51,7 +51,7 @@ pub trait Repository {
     ) -> Result<Vec<Reading>, StoreError>;
 }
 
-/// SQLite implementation of [`Repository`].
+/// SQLite implementation of [`crate::store::Repository`].
 pub struct SqliteStore {
     connection: Connection,
 }

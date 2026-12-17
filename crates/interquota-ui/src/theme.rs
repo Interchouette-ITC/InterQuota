@@ -8,11 +8,17 @@ use gpui::{Anchor, App, Hsla, px, rgb};
 use gpui_kit::component::{Theme, ThemeMode};
 
 // Interchouette purples: site header gradient, logo purple and near-black violet.
+/// Deep purple brand color.
 pub const DEEP_PURPLE: u32 = 0x0016_0430;
+/// Violet brand color.
 pub const VIOLET: u32 = 0x0054_267a;
+/// Logo purple brand color.
 pub const LOGO_PURPLE: u32 = 0x003e_008e;
+/// Light-mode background color.
 pub const LIGHT_BACKGROUND: u32 = 0x00f8_f6fc;
+/// Lavender accent color.
 pub const LAVENDER: u32 = 0x00ec_e7f4;
+/// White brand color.
 pub const WHITE: u32 = 0x00ff_ffff;
 
 struct Palette {
@@ -88,6 +94,7 @@ fn color(hex: u32) -> Hsla {
 #[cfg(target_os = "linux")]
 static DESKTOP_FONT: OnceLock<SharedString> = OnceLock::new();
 
+/// Applies the active theme to the app.
 pub fn apply(mode: ThemeMode, cx: &mut App) {
     let palette = if mode.is_dark() { &DARK } else { &LIGHT };
     Theme::change(mode, None, cx);
@@ -244,6 +251,7 @@ fn font_family(setting: &str) -> Option<String> {
     (!name.is_empty() && name.parse::<f32>().is_err()).then(|| name.to_owned())
 }
 
+/// Persists the selected theme mode.
 pub fn save_mode(mode: Option<ThemeMode>) {
     let Some(path) = preference_path() else {
         return;

@@ -1,8 +1,10 @@
 //! `InterQuota` MCP server over stdio and authenticated Streamable HTTP.
 
-mod resources;
+/// MCP resource URIs (`interquota://providers`, `interquota://status/{provider}`).
+pub mod resources;
 mod server;
-mod tools;
+/// MCP tool bodies and shared store/provider helpers.
+pub mod tools;
 
 use std::{env, net::SocketAddr, sync::Arc};
 

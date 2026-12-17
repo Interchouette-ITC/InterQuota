@@ -5,6 +5,7 @@ include!(concat!(
     "/rangular/account_profile_view.rs"
 ));
 
+/// Renders this component.
 pub fn render(dark: bool, avatar: impl IntoElement, label: &str) -> gpui::AnyElement {
     account_profile_view(
         &super::host([("dark", dark.into())]),

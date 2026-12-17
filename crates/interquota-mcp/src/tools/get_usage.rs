@@ -6,7 +6,19 @@ use serde_json::json;
 use super::{open_store, parse_provider, tool_error, tool_ok};
 use interquota_core::query::account_usage;
 
-/// Returns latest usage for matching accounts.
+/// Returns latest usage windows for matching accounts.
+///
+/// # Parameters
+/// - `provider`: optional provider slug filter.
+/// - `account`: optional account id filter.
+///
+/// Envelope `data.accounts` holds one row per matching account with windows,
+/// freshness, and health.
+///
+/// # Errors
+/// Returns a structured tool error when filters are invalid, storage fails, or
+/// the query fails.
+#[must_use]
 pub fn run(provider: Option<&str>, account: Option<&str>) -> CallToolResult {
     let provider = match parse_provider(provider) {
         Ok(provider) => provider,

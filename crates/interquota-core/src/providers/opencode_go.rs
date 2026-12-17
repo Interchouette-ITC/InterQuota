@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use crate::model::{AccountStatus, Provider, UsageWindow, remaining_from_used};
 use crate::ports::{ReadError, ReaderContext, required_json, token};
 
+/// Local `OpenCode` Go credential reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {

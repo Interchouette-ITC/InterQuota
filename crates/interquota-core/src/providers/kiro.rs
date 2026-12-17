@@ -5,6 +5,7 @@ use super::{
 use crate::model::{AccountStatus, Provider, UsageWindow, bounded_percent};
 use crate::ports::{ReadError, ReaderContext, request_json, token};
 
+/// Local Kiro / AWS credential reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {

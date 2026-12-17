@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/about_links_view.rs"));
 
+/// Renders this component.
 pub fn render(
     narrow: bool,
     source: impl IntoElement,

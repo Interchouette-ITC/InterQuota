@@ -19,6 +19,7 @@ const UNKNOWN_ACCOUNT: ReadError = ReadError::new(
     "Couldn’t identify the account from the saved Cursor sign-in.",
 );
 
+/// Local Cursor browser-cookie session reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {

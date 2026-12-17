@@ -5,6 +5,7 @@ include!(concat!(
     "/rangular/connect_actions_view.rs"
 ));
 
+/// Renders this component.
 pub fn render(
     browser: impl IntoElement,
     copy: impl IntoElement,

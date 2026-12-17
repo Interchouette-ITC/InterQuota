@@ -18,7 +18,7 @@ Notable changes to InterQuota are documented here.
 - `interquota-mcp` with stdio and authenticated loopback Streamable HTTP, read
   tools (`list_providers`, `list_accounts`, `get_usage`, `get_resets`,
   `get_history`, `usage_status`), and `interquota://` resources.
-- Shared core paths, display labels, query façade, and robot DTOs used by CLI,
+- Shared core paths, display labels, query facade, and robot DTOs used by CLI,
   MCP, and the desktop UI.
 - `make smoke` for MCP stdio and HTTP unauthorized checks; Dependabot for Cargo
   and GitHub Actions.

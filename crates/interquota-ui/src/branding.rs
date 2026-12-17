@@ -5,6 +5,7 @@ use image::{Frame, ImageError, imageops::FilterType};
 
 const WORDMARK: &[u8] = include_bytes!("../assets/brand/InterQuota.png");
 
+/// Returns the `InterQuota` wordmark image bytes.
 pub fn wordmark(width: u32, height: u32) -> Result<Arc<RenderImage>, ImageError> {
     resized(WORDMARK, width, height)
 }
