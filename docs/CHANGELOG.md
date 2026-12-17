@@ -6,6 +6,8 @@ Notable changes to InterQuota are documented here.
 
 ### Added
 
+- Mistral provider: **+ Import local** reads Vibe CLI (`~/.vibe`) and Vibe Desktop
+  sign-ins and shows monthly Vibe and API budgets from the billing API.
 - Stable and rolling release pipelines: five-target portable archives (CLI, MCP,
   UI, LICENSE, brand icon, checksums), native installers (deb, rpm, AppImage,
   NSIS, MSI, dual macOS DMGs), MCP container image (`:version`/`:latest` and

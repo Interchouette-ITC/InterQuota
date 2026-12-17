@@ -731,6 +731,7 @@ pub fn provider_icon(provider: Provider, size: f32, cx: &App) -> gpui::AnyElemen
         Provider::Grok => include_bytes!("../assets/brand-icons/grok.svg"),
         Provider::OpencodeGo => include_bytes!("../assets/brand-icons/opencode.svg"),
         Provider::Kimi => include_bytes!("../assets/brand-icons/kimi.svg"),
+        Provider::Mistral => include_bytes!("../assets/brand-icons/mistral.svg"),
     };
     let theme = cx.theme();
     components::brand_icon::render(
@@ -1209,6 +1210,7 @@ mod tests {
                     .collect::<Vec<_>>()
             };
             assert_eq!(actions(Provider::Kimi), [ProviderAction::Import]);
+            assert_eq!(actions(Provider::Mistral), [ProviderAction::Import]);
             assert_eq!(actions(Provider::GithubCopilot), [ProviderAction::Connect]);
             for provider in Provider::ALL {
                 if provider.can_read_local() && provider.can_connect() {

@@ -213,6 +213,8 @@ pub struct Locations {
     pub grok: PathBuf,
     /// Kimi home (`~/.kimi-code` by default).
     pub kimi: PathBuf,
+    /// Vibe home (`~/.vibe` by default).
+    pub vibe: PathBuf,
 }
 
 impl Locations {
@@ -225,6 +227,7 @@ impl Locations {
     /// use interquota_core::ports::Locations;
     /// let locations = Locations::from_home(PathBuf::from("/tmp/home"));
     /// assert_eq!(locations.codex, PathBuf::from("/tmp/home/.codex"));
+    /// assert_eq!(locations.vibe, PathBuf::from("/tmp/home/.vibe"));
     /// ```
     #[must_use]
     pub fn from_home(home: PathBuf) -> Self {
@@ -234,6 +237,7 @@ impl Locations {
             codex: home.join(".codex"),
             grok: home.join(".grok"),
             kimi: home.join(".kimi-code"),
+            vibe: home.join(".vibe"),
             home,
         }
     }

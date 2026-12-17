@@ -319,6 +319,10 @@ async fn refresh_uses_each_provider_token_endpoint() {
         start(Provider::Kimi, &MockHttp::new([])).await,
         Err(ConnectionError::Unsupported)
     ));
+    assert!(matches!(
+        start(Provider::Mistral, &MockHttp::new([])).await,
+        Err(ConnectionError::Unsupported)
+    ));
 }
 
 #[test]

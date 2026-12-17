@@ -62,7 +62,9 @@ relative to all logical CPUs combined.
 
 **+ Import local** reads usage from the provider's sign-in already on
 this computer without changing credentials. For Claude, this is a Claude Code login or a Claude
-Desktop sign-in; free Claude plans show "No usage limits on this plan". **Connect**'s sign-in flow is not implemented yet. Kimi supports Import local
+Desktop sign-in; free Claude plans show "No usage limits on this plan". For Mistral, this is a
+Vibe CLI or Vibe Desktop sign-in and shows monthly Vibe and API budgets when the plan reports
+them. **Connect**'s sign-in flow is not implemented yet. Kimi and Mistral support Import local
 only; GitHub Copilot supports Connect only and reads quota snapshots directly
 from GitHub using the connected account.
 
