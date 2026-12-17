@@ -1,5 +1,6 @@
 mod connect;
 mod identity;
+/// Drag-and-drop reorder helpers for provider cards.
 pub mod reorder;
 
 use crate::preferences::{ProviderOrder, Views};
@@ -714,7 +715,7 @@ fn row_label<'a>(account: &'a Account, accounts: &[&Account]) -> &'a str {
 
 pub use interquota_core::display::account_label;
 
-fn description(provider: Provider) -> &'static str {
+const fn description(provider: Provider) -> &'static str {
     interquota_core::display::provider_description(provider)
 }
 
@@ -876,6 +877,7 @@ fn open_store() -> Result<SqliteStore, String> {
         .map_err(|error| format!("Could not open the account database: {error}"))
 }
 
+/// Builds tray usage cards for an account.
 pub fn tray_usage() -> Result<Vec<(Account, Reading)>, String> {
     read_tray_usage(&open_store()?, jiff::Timestamp::now().as_second())
 }
@@ -897,6 +899,7 @@ pub fn usage_changed(cx: &mut gpui::App) {
     cx.set_global(UsageRevision(next));
 }
 
+/// Builds home usage cards for an account.
 pub fn home_usage() -> Result<AccountUsage, String> {
     read_home_usage(&open_store()?)
 }
@@ -1034,6 +1037,7 @@ fn import_local(provider: Provider) -> Result<(Vec<Account>, ImportReport), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use interquota_core::store::Repository;
     use interquota_core::{AccountSource, Reading, UsageWindow};
 
     #[test]
@@ -1230,6 +1234,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: account.label.clone(),
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };
@@ -1252,6 +1257,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };
@@ -1278,6 +1284,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![],
             note: Some("No usage limits on this plan".to_owned()),
         };
@@ -1324,6 +1331,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![
                 UsageWindow::new("5h", None, None),
                 UsageWindow::new("Wk", Some(90), Some(1)),
@@ -1344,6 +1352,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 1,
             account_label: None,
+            plan: None,
             windows: vec![UsageWindow::new("weekly", Some(75), None)],
             note: None,
         };

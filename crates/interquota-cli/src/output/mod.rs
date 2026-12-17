@@ -1,4 +1,8 @@
 //! Human, JSON, and Markdown renderers for CLI results.
+//!
+//! JSON and Markdown wrap payloads in
+//! [`interquota_core::robot::RobotEnvelope`] (`schemaVersion` `interquota.v1`).
+//! Human mode prints tables via the `human` submodule and ignores the envelope.
 
 mod human;
 mod robot;
@@ -21,9 +25,6 @@ pub struct RenderOpts {
     pub format: OutputFormat,
     /// Pretty-print JSON when format is JSON.
     pub pretty: bool,
-    /// Disable ANSI color in human mode.
-    #[allow(dead_code)]
-    pub no_color: bool,
 }
 
 /// Prints a successful payload using the selected format.
@@ -38,9 +39,7 @@ pub fn print_success(
     match opts.format {
         OutputFormat::Human => Ok(()),
         OutputFormat::Json | OutputFormat::Md => {
-            let value = serde_json::to_value(data).map_err(|error| {
-                CliError::general("serialize", format!("Could not serialize output: {error}"))
-            })?;
+            let value = robot::envelope_value(data)?;
             print_envelope(command, value, Vec::new(), opts)
         }
     }

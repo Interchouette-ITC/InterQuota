@@ -6,7 +6,19 @@ use serde_json::json;
 use super::{open_store, tool_error, tool_ok};
 use interquota_core::query::history;
 
-/// Returns bounded history for one account.
+/// Returns bounded usage history for one provider account.
+///
+/// # Parameters
+/// - `provider`: required provider slug.
+/// - `account`: required account id.
+/// - `limit`: maximum readings; clamped to `1..=200`.
+///
+/// Envelope `data` includes `provider`, `accountId`, and `readings`.
+///
+/// # Errors
+/// Returns a structured tool error when the slug is unknown, storage fails, or
+/// the history query fails.
+#[must_use]
 pub fn run(provider: &str, account: &str, limit: u32) -> CallToolResult {
     let Some(provider) = interquota_core::Provider::from_slug(provider) else {
         return tool_error(

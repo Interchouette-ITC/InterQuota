@@ -6,6 +6,7 @@ use crate::model::{AccountStatus, Provider, UsageWindow, remaining_from_ratio};
 use crate::ports::{ReadError, ReaderContext, request_json, required_json};
 use num_traits::ToPrimitive;
 
+/// Local Kimi Code credential reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {

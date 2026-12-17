@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "linux")]
 use std::{cell::Cell, rc::Rc};
 
+/// Window restore policy after launch.
 #[derive(Clone, Copy)]
 pub enum Restore {
     Missing,
@@ -42,6 +43,7 @@ enum Mode {
     Fullscreen,
 }
 
+/// Persisted main-window geometry.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct WindowState {
     x: f32,
@@ -121,6 +123,7 @@ fn visible(bounds: Bounds<Pixels>, displays: &[Bounds<Pixels>]) -> bool {
         })
 }
 
+/// Loads persisted window state from disk.
 pub fn load(cx: &App) -> Restore {
     let result = state_path().and_then(|path| read_state(&path));
     match result {
@@ -146,6 +149,7 @@ pub fn load(cx: &App) -> Restore {
     }
 }
 
+/// Observes window moves/resizes and persists them.
 pub fn observe<T: 'static>(window: &mut Window, cx: &Context<T>, restore: Restore, can_save: bool) {
     if matches!(restore, Restore::Failed) {
         return;

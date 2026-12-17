@@ -8,7 +8,6 @@ use clap_complete::Shell;
 #[command(name = "interquota")]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true)]
-#[allow(clippy::struct_excessive_bools)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Commands>,
@@ -25,17 +24,16 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub pretty: bool,
 
-    /// Disable colored human output.
-    #[arg(long, global = true)]
-    pub no_color: bool,
-
-    /// Print extra diagnostics on stderr.
+    /// Print tracing diagnostics on stderr (`debug`, or `INTERQUOTA_LOG`).
     #[arg(short, long, global = true)]
     pub verbose: bool,
 }
 
 impl Cli {
     /// Resolves the effective output format from flags.
+    ///
+    /// `--json` wins over `--format`. When neither is set, returns
+    /// [`OutputFormat::Human`].
     #[must_use]
     pub const fn output_format(&self) -> OutputFormat {
         if self.json {

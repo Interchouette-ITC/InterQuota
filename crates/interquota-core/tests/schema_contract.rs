@@ -103,6 +103,7 @@ fn account_reading_and_usage_json_omit_credentials() {
         account_id: account.id.clone(),
         observed_at: 1_700_000_100,
         account_label: account.label.clone(),
+        plan: Some("Pro".to_owned()),
         windows: vec![UsageWindow::new("5h", Some(42), Some(1_700_003_600))],
         note: Some("fixture note".to_owned()),
     };
@@ -121,7 +122,7 @@ fn account_reading_and_usage_json_omit_credentials() {
     );
 
     let account_json = serde_json::to_value(&account).unwrap();
-    let reading_json = serde_json::to_value(&reading).unwrap();
+    let mut reading_json = serde_json::to_value(&reading).unwrap();
     let usage_json = serde_json::to_value(&usage).unwrap();
     let envelope_json = serde_json::to_value(&envelope).unwrap();
 
@@ -129,4 +130,8 @@ fn account_reading_and_usage_json_omit_credentials() {
     assert_no_secret_keys(&reading_json, "reading");
     assert_no_secret_keys(&usage_json, "usage");
     assert_no_secret_keys(&envelope_json, "envelope");
+
+    reading_json.as_object_mut().unwrap().remove("plan");
+    let legacy: Reading = serde_json::from_value(reading_json).unwrap();
+    assert_eq!(legacy.plan, None);
 }

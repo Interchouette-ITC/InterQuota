@@ -25,6 +25,7 @@ use crate::{
 /// Level chips, as in the dpt-ledger desktop; Debug also shows Trace.
 const LEVELS: [Level; 4] = [Level::ERROR, Level::WARN, Level::INFO, Level::DEBUG];
 
+/// Diagnostics logs page state.
 pub struct LogsPage {
     active: bool,
     revision: u64,

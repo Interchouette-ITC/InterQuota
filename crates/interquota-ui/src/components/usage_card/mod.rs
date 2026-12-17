@@ -2,6 +2,7 @@ use gpui::{Div, div, prelude::*};
 
 include!(concat!(env!("OUT_DIR"), "/rangular/usage_card_view.rs"));
 
+/// Renders the leading element of a usage card.
 pub fn leading(icon: impl IntoElement, identity: impl IntoElement) -> Div {
     div()
         .flex()

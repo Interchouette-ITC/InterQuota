@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/about_dialog_view.rs"));
 
+/// Renders this component.
 pub fn render(
     dark: bool,
     version: &str,

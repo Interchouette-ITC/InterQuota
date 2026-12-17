@@ -31,7 +31,6 @@ pub async fn dispatch(cli: Cli) -> Result<Code, CliError> {
     let opts = RenderOpts {
         format: cli.output_format(),
         pretty: cli.pretty,
-        no_color: cli.no_color,
     };
     match cli.command.unwrap_or(Commands::Usage {
         provider: None,

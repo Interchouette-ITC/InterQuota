@@ -18,6 +18,7 @@ mod toolbar_view {
     include!(concat!(env!("OUT_DIR"), "/rangular/logs_toolbar_view.rs"));
 }
 
+/// Renders the diagnostics logs page shell.
 pub fn page(
     dark: bool,
     compact: bool,
@@ -42,6 +43,7 @@ pub fn page(
     .into_any_element()
 }
 
+/// Renders the logs toolbar.
 pub fn toolbar(
     chips: impl IntoIterator<Item = impl IntoElement>,
     search: impl IntoElement,
@@ -76,6 +78,7 @@ pub fn chip(dark: bool, level: Option<Level>, active: bool) -> AnyElement {
     .into_any_element()
 }
 
+/// One log row binding for the template.
 pub struct Row<'a> {
     pub level: Level,
     pub time: &'a str,

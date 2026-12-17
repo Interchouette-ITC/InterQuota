@@ -8,13 +8,14 @@ use super::{
 use crate::model::{AccountStatus, Provider, UsageWindow, bounded_percent};
 use crate::ports::{HttpRequest, Method, ReadError, ReaderContext, request_json, token};
 
-// Installed application identity sent to Google.
+/// Google OAuth client id for the public Antigravity installed application.
 pub const CLIENT_ID: &str =
     "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
-// OAuth value issued for this public installed application client.
+/// Google OAuth client secret for the public Antigravity installed application.
 pub const CLIENT_SECRET: &str = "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";
 const SERVICE: &str = "https://daily-cloudcode-pa.googleapis.com";
 
+/// Local Antigravity / Gemini OAuth credential reader.
 pub struct Reader;
 
 struct Login {
@@ -150,7 +151,8 @@ async fn fetch_usage(
         project,
     )
     .await?;
-    Ok(usage(&quota, login.email))
+    let plan = first_text(&load, &[&["paidTier", "name"], &["currentTier", "name"]]);
+    Ok(usage(&quota, login.email).with_plan(plan))
 }
 
 fn load_login(

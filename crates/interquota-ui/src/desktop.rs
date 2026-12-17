@@ -84,6 +84,7 @@ use menu_actions::{
     ThemeLight, ThemeSystem, ToggleCardsExpanded, ToggleFullScreen, ToggleSection,
 };
 
+/// Registers native application menus.
 pub fn register_menus(cx: &mut App) {
     macro_rules! shortcut {
         ($key:literal, $action:expr) => {{
@@ -281,6 +282,7 @@ impl History {
     }
 }
 
+/// Root desktop application state.
 pub struct Desktop {
     home: Entity<HomePage>,
     providers: Entity<ProvidersPage>,

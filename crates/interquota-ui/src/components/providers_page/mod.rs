@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/providers_page_view.rs"));
 
+/// Renders this component.
 pub fn render(
     dark: bool,
     loading: bool,

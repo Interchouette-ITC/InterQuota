@@ -18,13 +18,19 @@ Notable changes to InterQuota are documented here.
 - `interquota-mcp` with stdio and authenticated loopback Streamable HTTP, read
   tools (`list_providers`, `list_accounts`, `get_usage`, `get_resets`,
   `get_history`, `usage_status`), and `interquota://` resources.
-- Shared core paths, display labels, query façade, and robot DTOs used by CLI,
+- Shared core paths, display labels, query facade, and robot DTOs used by CLI,
   MCP, and the desktop UI.
 - `make smoke` for MCP stdio and HTTP unauthorized checks; Dependabot for Cargo
   and GitHub Actions.
 
 ### Changed
 
+- Show the Saved date beside the provider name, with the reported plan and
+  account email together underneath, on Home and tray usage cards. Account
+  suffixes stay in Providers. Cursor reads the plan from its billing profile,
+  Grok checks active subscriptions when billing doesn't report a tier (Free
+  without one), Claude Desktop reads the plan from its organization, Kiro
+  drops the "Kiro" prefix, and OpenCode shows Go or Free.
 - Show providers as rows with the Interchouette purple palette and neutral
   provider icons, using GPUI Kit components.
 - Use the tray icon as the window icon and a compact header with a smaller logo.
@@ -67,5 +73,5 @@ Notable changes to InterQuota are documented here.
 - **+ Import local** on an account that is already saved now reports "No new
   accounts found" with the account's issue, instead of a failed sign-in.
 - An OpenCode sign-in whose workspace has no OpenCode Go plan is a working
-  account with the note "No OpenCode Go plan on this workspace", like a free
-  Claude plan, instead of a sign-in error.
+  account on the Free plan with the note "OpenCode reports no quota for Free",
+  like a free Claude plan, instead of a sign-in error.

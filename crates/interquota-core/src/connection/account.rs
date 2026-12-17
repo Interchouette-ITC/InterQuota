@@ -184,7 +184,7 @@ pub(super) async fn identify(
     let label = label.unwrap_or_else(|| {
         format!(
             "{} · {}",
-            display_name(provider),
+            crate::display::provider_name(provider),
             crate::providers::short_scope(&id)
         )
     });
@@ -235,20 +235,6 @@ pub(super) fn key_identity(key: &str) -> Identity {
     Identity {
         label: format!("OpenCode Go key · {}", crate::providers::short_scope(&id)),
         id,
-    }
-}
-
-const fn display_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::GithubCopilot => "GitHub",
-        Provider::Codex => "Codex",
-        Provider::Claude => "Claude",
-        Provider::Antigravity => "Antigravity",
-        Provider::Cursor => "Cursor",
-        Provider::Grok => "Grok",
-        Provider::Kiro => "Kiro",
-        Provider::OpencodeGo => "OpenCode Go",
-        Provider::Kimi => "Kimi",
     }
 }
 
@@ -358,7 +344,7 @@ async fn copilot_usage(http: &dyn HttpClient, access: &str) -> Result<ProviderUs
             "GitHub Copilot returned no usable quota snapshots",
         ));
     }
-    Ok(ProviderUsage::new(None, windows))
+    Ok(ProviderUsage::new(None, windows).with_plan(text(&user, &["copilot_plan"])))
 }
 
 fn copilot_remaining(body: &Value, name: &str) -> Option<f64> {

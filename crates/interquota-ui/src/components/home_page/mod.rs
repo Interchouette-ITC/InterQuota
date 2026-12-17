@@ -2,6 +2,7 @@ use gpui::prelude::*;
 
 include!(concat!(env!("OUT_DIR"), "/rangular/home_page_view.rs"));
 
+/// Home page load status.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Loading,

@@ -85,7 +85,6 @@ crates/interquota-ui/     GPUI desktop (Home, Providers, Logs, tray)
 schemas/                  interquota.v1 JSON Schema
 docs/                     product docs (this hub)
 docs/assets/              README wordmark and Q mark
-docs-dev/                 developer notes
 ```
 
 ## Docs

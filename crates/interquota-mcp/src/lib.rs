@@ -1,8 +1,10 @@
 //! `InterQuota` MCP server over stdio and authenticated Streamable HTTP.
 
-mod resources;
+/// MCP resource URIs (`interquota://providers`, `interquota://status/{provider}`).
+pub mod resources;
 mod server;
-mod tools;
+/// MCP tool bodies and shared store/provider helpers.
+pub mod tools;
 
 use std::{env, net::SocketAddr, sync::Arc};
 
@@ -47,6 +49,9 @@ pub const TOKEN_ENV: &str = "INTERQUOTA_MCP_TOKEN";
 pub const ALLOW_NON_LOOPBACK_ENV: &str = "INTERQUOTA_MCP_ALLOW_NON_LOOPBACK";
 
 /// Reads HTTP bind address and token from the environment.
+///
+/// Bind defaults to [`DEFAULT_HTTP_BIND`]. Token must come from [`TOKEN_ENV`]
+/// and contain at least 32 characters.
 ///
 /// # Errors
 /// Returns an error when the address or token is invalid.
@@ -124,6 +129,13 @@ pub async fn run_http(
 /// # Errors
 /// Returns an error when `bind` is not a loopback address and
 /// [`ALLOW_NON_LOOPBACK_ENV`] is not set to `1`.
+///
+/// # Examples
+///
+/// ```
+/// use interquota_mcp::validate_http_bind;
+/// assert!(validate_http_bind("127.0.0.1:8787".parse().unwrap()).is_ok());
+/// ```
 pub fn validate_http_bind(bind: SocketAddr) -> anyhow::Result<()> {
     if bind.ip().is_loopback() {
         return Ok(());

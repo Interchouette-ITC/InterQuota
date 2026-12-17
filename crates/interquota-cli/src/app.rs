@@ -10,8 +10,12 @@ use crate::error::CliError;
 
 /// Opens the account database, creating parent directories as needed.
 ///
+/// Path resolution uses [`paths::database_path`] (`INTERQUOTA_DATABASE` or
+/// `INTERQUOTA_HOME` / platform default).
+///
 /// # Errors
-/// Returns an error when the path or database cannot be opened.
+/// Returns [`CliError`] with exit [`crate::exit::Code::Config`] when the path
+/// cannot be resolved, or [`crate::exit::Code::General`] when SQLite open fails.
 pub fn open_store() -> Result<SqliteStore, CliError> {
     let path = paths::database_path().map_err(|error| {
         CliError::config("database_path", error.to_string())
@@ -26,10 +30,10 @@ pub fn open_store() -> Result<SqliteStore, CliError> {
     })
 }
 
-/// Parses a provider slug.
+/// Parses a required provider slug into a [`Provider`].
 ///
 /// # Errors
-/// Returns a configuration error when the slug is unknown.
+/// Returns a configuration error (`unknown_provider`) when the slug is unknown.
 pub fn parse_provider(slug: &str) -> Result<Provider, CliError> {
     Provider::from_slug(slug).ok_or_else(|| {
         CliError::config("unknown_provider", format!("Unknown provider `{slug}`"))

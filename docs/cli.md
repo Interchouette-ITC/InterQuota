@@ -20,13 +20,13 @@ INTERQUOTA_DATABASE=/tmp/iq.sqlite interquota doctor
 
 ## Global flags
 
-| Flag                       | Meaning                          |
-| -------------------------- | -------------------------------- |
-| `--format human\|json\|md` | Output format (default `human`)  |
-| `--json`                   | Shorthand for `--format json`    |
-| `--pretty`                 | Pretty-print JSON                |
-| `--no-color`               | Disable ANSI color in human mode |
-| `-v` / `--verbose`         | Extra diagnostics on stderr      |
+| Flag                       | Meaning                                 |
+| -------------------------- | --------------------------------------- |
+| `--format human\|json\|md` | Output format (default `human`)         |
+| `--json`                   | Shorthand for `--format json`           |
+| `--pretty`                 | Pretty-print JSON                       |
+| `-v` / `--verbose`         | Tracing diagnostics on stderr (`debug`) |
+| `INTERQUOTA_LOG`           | Optional `EnvFilter` override (stderr)  |
 
 With no subcommand, `interquota` runs `usage`.
 

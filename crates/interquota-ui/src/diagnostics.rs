@@ -16,6 +16,7 @@ const MAX_TEXT: usize = 2_048;
 const MAX_FIELDS: usize = 8;
 const MAX_FIELD_TEXT: usize = 256;
 
+/// One captured diagnostic log entry.
 pub struct Entry {
     pub sequence: u64,
     pub timestamp: Timestamp,
@@ -99,6 +100,7 @@ static HISTORY: Mutex<History> = Mutex::new(History {
     entries: VecDeque::new(),
 });
 
+/// Returns a snapshot of recent diagnostic entries.
 pub fn snapshot(after: u64) -> Option<(u64, u64, Vec<Arc<Entry>>)> {
     let history = HISTORY.lock().expect("diagnostics history");
     (history.revision != after).then(|| {
@@ -110,6 +112,7 @@ pub fn snapshot(after: u64) -> Option<(u64, u64, Vec<Arc<Entry>>)> {
     })
 }
 
+/// Clears the in-memory diagnostic buffer.
 pub fn clear() {
     let mut history = HISTORY.lock().expect("diagnostics history");
     history.revision += 1;
@@ -361,6 +364,7 @@ const fn level(level: log::Level) -> Level {
     }
 }
 
+/// Installs the diagnostics tracing layer.
 pub fn init() -> Result<(), Box<dyn std::error::Error>> {
     tracing::subscriber::set_global_default(tracing_subscriber::registry().with(Sink))?;
     log::set_logger(&Sink)?;

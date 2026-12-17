@@ -8,6 +8,16 @@ use interquota_core::query::account_usage;
 use interquota_core::robot::Health;
 
 /// Returns a compact health summary across accounts.
+///
+/// # Parameters
+/// - `provider`: optional provider slug filter.
+///
+/// Envelope `data` includes overall `health`, `worstUsedPercent`, and a
+/// per-account `providers` array with window percentages and freshness.
+///
+/// # Errors
+/// Returns a structured tool error when the slug is unknown or storage fails.
+#[must_use]
 pub fn run(provider: Option<&str>) -> CallToolResult {
     let provider = match parse_provider(provider) {
         Ok(provider) => provider,

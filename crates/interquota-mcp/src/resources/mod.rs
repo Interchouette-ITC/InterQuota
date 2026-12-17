@@ -1,4 +1,7 @@
 //! MCP resources for provider lists and per-provider status.
+//!
+//! - `interquota://providers` - JSON capability list
+//! - `interquota://status/{provider}` - compact usage for one slug
 
 mod providers;
 mod status;
@@ -12,7 +15,7 @@ pub use status::status_resource;
 const PROVIDERS_URI: &str = "interquota://providers";
 const STATUS_PREFIX: &str = "interquota://status/";
 
-/// Lists static and templated resources.
+/// Lists static and templated resources advertised by the server.
 #[must_use]
 pub fn list() -> Vec<Resource> {
     vec![

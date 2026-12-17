@@ -17,9 +17,13 @@ use crate::resources;
 use crate::tools;
 
 /// `InterQuota` MCP server.
+///
+/// Exposes tools (`list_providers`, `list_accounts`, `get_usage`, `get_resets`,
+/// `get_history`, `usage_status`) and resources (`interquota://providers`,
+/// `interquota://status/{provider}`). Mutations stay on the CLI.
 #[derive(Clone)]
 pub struct InterQuotaMcp {
-    #[allow(dead_code)]
+    /// Router retained so `#[tool_handler]` can dispatch tool calls.
     tool_router: ToolRouter<Self>,
 }
 
@@ -141,6 +145,8 @@ impl InterQuotaMcp {
 #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
 impl ServerHandler for InterQuotaMcp {
     fn get_info(&self) -> ServerConfig {
+        // Keep the router field live for the tool_handler macro wiring.
+        let _ = &self.tool_router;
         ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()

@@ -9,62 +9,120 @@ use rangular::{
     host::{Host, HostError, Value},
 };
 
+/// About dialog shell.
 pub mod about_dialog;
+/// External about links row.
 pub mod about_links;
+/// Per-account action buttons.
 pub mod account_actions;
+/// Account metadata line.
 pub mod account_info;
+/// Single account profile chip.
 pub mod account_profile;
+/// Account profile list.
 pub mod account_profiles;
+/// Account row in providers lists.
 pub mod account_row;
+/// Compact account summary.
 pub mod account_summary;
+/// Accounts management dialog.
 pub mod accounts_dialog;
+/// Third-party acknowledgments list.
 pub mod acknowledgments;
+/// Main application chrome.
 pub mod app_shell;
+/// Account avatar / monogram.
 pub mod avatar;
+/// Wordmark brand bar.
 pub mod brand_bar;
+/// Compact brand icon.
 pub mod brand_icon;
+/// Build revision and version line.
 pub mod build_info;
+/// Header clock.
 pub mod clock_bar;
+/// Connect-flow action buttons.
 pub mod connect_actions;
+/// Browser connect dialog.
 pub mod connect_dialog;
+/// Device-code connect instructions.
 pub mod device_code;
+/// Shared dialog title.
 pub mod dialog_title;
+/// Window footer.
 pub mod footer;
+/// Window header.
 pub mod header;
+/// Home page actions.
 pub mod home_actions;
+/// Home card grid.
 pub mod home_grid;
+/// Home page shell.
 pub mod home_page;
+/// Key/value information row.
 pub mod information_row;
+/// Diagnostics log stream views.
 pub mod logs_view;
+/// Native menu bar helpers (non-macOS window chrome).
+#[cfg(not(target_os = "macos"))]
 pub mod menu_bar;
+/// Muted secondary text.
 pub mod muted_text;
+/// Top navigation bar.
 pub mod nav_bar;
+/// Page navigation controls.
 pub mod navigation;
+/// Overview carousel.
 pub mod overview_carousel;
+/// Overview list layout.
 pub mod overview_list;
+/// Single overview row.
 pub mod overview_row;
+/// Interchouette owl frame.
 pub mod owl_frame;
+/// Shared page header.
 pub mod page_header;
+/// Tray popup footer.
 pub mod popup_footer;
+/// Tray popup window chrome.
 pub mod popup_window;
+/// Provider-level actions.
 pub mod provider_actions;
+/// Provider detail panel.
 pub mod provider_details;
+/// Provider list.
 pub mod provider_list;
+/// Provider list row.
 pub mod provider_row;
+/// Providers page shell.
 pub mod providers_page;
+/// Quota progress bar.
 pub mod quota_bar;
+/// Circular quota gauge.
 pub mod quota_gauge;
+/// Quota overview block.
 pub mod quota_overview;
+/// Support / donate card.
 pub mod support_card;
+/// Support dialog.
 pub mod support_dialog;
+/// One support payment option.
 pub mod support_option;
+/// Light/dark theme toggle.
 pub mod theme_toggle;
+/// Usage card shell.
 pub mod usage_card;
+/// Usage card heading.
 pub mod usage_heading;
+/// Usage identity line.
 pub mod usage_identity;
+/// Usage meter.
 pub mod usage_meter;
+/// Usage note / warning text.
 pub mod usage_note;
+/// Tray usage popup body.
 pub mod usage_popup;
+/// Usage problem / error state.
 pub mod usage_problem;
 
 struct Props<const N: usize>([(&'static str, Value); N]);

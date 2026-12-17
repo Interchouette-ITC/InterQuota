@@ -15,6 +15,7 @@ const X_POSITION: u32 = 1 << 8;
 const Y_POSITION: u32 = 1 << 9;
 const SOURCE_APPLICATION: u32 = 1 << 12;
 
+/// `X11` window helper for Linux desktop integration.
 pub struct X11Window {
     connection: RustConnection,
     root: u32,
@@ -158,6 +159,7 @@ impl X11Window {
 }
 
 // X11 window managers read ARGB icons from this EWMH window property.
+/// Sets the `X11` window icon.
 pub fn set_icon(window: &Window) -> Result<(), String> {
     let Some(x11) = X11Window::new(window)? else {
         return Ok(());

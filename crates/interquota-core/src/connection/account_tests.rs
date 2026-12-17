@@ -331,17 +331,21 @@ async fn claude_identity_falls_back_to_the_token_response_account() {
 
 #[test]
 fn every_provider_has_a_display_name() {
-    for (provider, name) in [
-        (Provider::GithubCopilot, "GitHub"),
-        (Provider::Codex, "Codex"),
-        (Provider::Claude, "Claude"),
-        (Provider::Antigravity, "Antigravity"),
-        (Provider::Cursor, "Cursor"),
-        (Provider::Grok, "Grok"),
-        (Provider::Kiro, "Kiro"),
-        (Provider::OpencodeGo, "OpenCode Go"),
-        (Provider::Kimi, "Kimi"),
+    for provider in [
+        Provider::GithubCopilot,
+        Provider::Codex,
+        Provider::Claude,
+        Provider::Antigravity,
+        Provider::Cursor,
+        Provider::Grok,
+        Provider::Kiro,
+        Provider::OpencodeGo,
+        Provider::Kimi,
     ] {
-        assert_eq!(display_name(provider), name);
+        assert_eq!(
+            crate::display::provider_name(provider),
+            provider.display_name()
+        );
+        assert_ne!(provider.display_name(), "");
     }
 }

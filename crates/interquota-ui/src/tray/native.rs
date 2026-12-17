@@ -143,6 +143,7 @@ fn anchor(rect: Rect) -> Option<Anchor> {
     })
 }
 
+/// Shows or hides the supplied GPUI window (not the tray icon).
 #[cfg(target_os = "windows")]
 pub fn set_visible(window: &gpui::Window, visible: bool) -> bool {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

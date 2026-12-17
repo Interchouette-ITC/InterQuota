@@ -4,6 +4,7 @@ use std::{
     path::Path,
 };
 
+/// Acquires the single-instance lock, or returns None.
 pub fn acquire() -> io::Result<Option<File>> {
     let config = dirs::config_dir()
         .ok_or_else(|| io::Error::other("Could not locate the configuration directory"))?;

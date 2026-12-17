@@ -1,4 +1,4 @@
-//! Read façade over stored accounts and local presence detection.
+//! Read facade over stored accounts and local presence detection.
 
 use crate::model::{Account, AccountSource, Provider, Reading};
 use crate::ports::ReaderContext;
@@ -189,6 +189,7 @@ mod tests {
             account_id: account.id.clone(),
             observed_at: 10,
             account_label: account.label.clone(),
+            plan: None,
             windows: vec![UsageWindow::new("Plan", Some(40), Some(100))],
             note: None,
         };

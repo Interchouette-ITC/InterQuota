@@ -46,6 +46,11 @@ impl RendererLogger {
     }
 }
 
+/// Records a `wgpu` backend/startup error and may restart with software rendering.
+///
+/// When startup is still in progress and graphics were not overridden, matching
+/// backend or shader-translation failures re-exec the process with software
+/// rendering enabled.
 pub fn backend_error(target: &str, message: &str) {
     LOGGER.observe_backend_error(target);
     if should_retry(
@@ -167,6 +172,7 @@ fn lavapipe_manifest(dirs: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
+/// Initializes the `GPUI` renderer with software fallback.
 pub fn init() {
     // The first attempt logged its failure before restarting, outside this run's log history.
     if env::var_os("INTERQUOTA_SOFTWARE_RETRY").is_some() {
@@ -207,10 +213,12 @@ pub fn init() {
     }
 }
 
+/// Marks renderer startup complete.
 pub fn startup_finished() {
     LOGGER.startup.store(false, Ordering::Relaxed);
 }
 
+/// Retries renderer init after a window error.
 pub fn retry_after_window_error() {
     if LOGGER.should_retry_window_error(graphics_overridden()) {
         tracing::error!("GPU initialization failed; restarting InterQuota with software rendering");

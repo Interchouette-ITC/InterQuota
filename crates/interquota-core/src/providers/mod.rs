@@ -21,19 +21,33 @@ use crate::ports::{HttpRequest, Method, ReadError, ReaderContext, ReaderFuture};
 /// A provider usage response before it has been associated with a saved account.
 #[derive(Debug)]
 pub struct ProviderUsage {
+    /// Optional display label from the provider source.
     pub label: Option<String>,
+    /// Subscription plan reported by the provider, independent of the label.
+    pub plan: Option<String>,
+    /// Observed usage windows for this session.
     pub windows: Vec<UsageWindow>,
+    /// Optional operator-facing note (not persisted as a window).
     pub note: Option<String>,
 }
 
 impl ProviderUsage {
+    /// Builds usage with no note.
     #[must_use]
     pub const fn new(label: Option<String>, windows: Vec<UsageWindow>) -> Self {
         Self {
             label,
+            plan: None,
             windows,
             note: None,
         }
+    }
+
+    /// Attaches a provider-reported subscription plan.
+    #[must_use]
+    pub fn with_plan(mut self, plan: Option<String>) -> Self {
+        self.plan = plan;
+        self
     }
 }
 
@@ -126,6 +140,17 @@ static KIMI: kimi::Reader = kimi::Reader;
 static KIRO: kiro::Reader = kiro::Reader;
 static OPENCODE_GO: opencode_go::Reader = opencode_go::Reader;
 
+/// Returns the local credential reader for `provider`, when one exists.
+///
+/// [`Provider::GithubCopilot`] has no local reader and returns `None`.
+///
+/// # Examples
+///
+/// ```
+/// use interquota_core::{Provider, providers::local_reader};
+/// assert!(local_reader(Provider::Claude).is_some());
+/// assert!(local_reader(Provider::GithubCopilot).is_none());
+/// ```
 #[must_use]
 pub fn local_reader(provider: Provider) -> Option<&'static dyn LocalProvider> {
     match provider {

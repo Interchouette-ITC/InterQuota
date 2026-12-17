@@ -20,6 +20,7 @@ pub use native::set_visible;
 
 static AVAILABLE: AtomicBool = AtomicBool::new(false);
 
+/// True when a system tray backend is available.
 pub fn available() -> bool {
     AVAILABLE.load(Ordering::Relaxed)
 }
@@ -76,6 +77,7 @@ impl Anchor {
     }
 }
 
+/// Starts tray event listening.
 #[allow(
     clippy::future_not_send,
     reason = "window updates run on GPUI's single-threaded foreground executor"

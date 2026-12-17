@@ -5,6 +5,7 @@ use super::{
 use crate::model::{AccountStatus, Provider, UsageWindow, remaining_from_used};
 use crate::ports::{ReadError, ReaderContext, request_json, token};
 
+/// Local Claude Code / desktop credential reader.
 pub struct Reader;
 
 impl LocalProvider for Reader {
@@ -124,7 +125,7 @@ fn parse_credentials(bytes: &[u8]) -> Result<serde_json::Value, ReadError> {
 pub async fn fetch_usage(
     context: &ReaderContext<'_>,
     access: &str,
-    label: Option<String>,
+    plan: Option<String>,
 ) -> Result<ProviderUsage, ReadError> {
     let body = request_json(
         context.http,
@@ -137,7 +138,7 @@ pub async fn fetch_usage(
         ),
     )
     .await?;
-    Ok(ProviderUsage::new(label, usage_windows(&body)))
+    Ok(ProviderUsage::new(plan.clone(), usage_windows(&body)).with_plan(plan))
 }
 
 fn usage_windows(body: &serde_json::Value) -> Vec<UsageWindow> {
@@ -237,26 +238,69 @@ mod desktop {
         session: &str,
         organization: &str,
     ) -> Result<ProviderUsage, ReadError> {
+        let headers = || {
+            vec![
+                ("cookie", format!("sessionKey={session}")),
+                ("user-agent", USER_AGENT.to_owned()),
+                ("accept", "application/json".to_owned()),
+            ]
+        };
         let body = request_json(
             context.http,
             get_request(
                 &format!("https://claude.ai/api/organizations/{organization}/usage"),
-                vec![
-                    ("cookie", format!("sessionKey={session}")),
-                    ("user-agent", USER_AGENT.to_owned()),
-                    ("accept", "application/json".to_owned()),
-                ],
+                headers(),
             ),
         )
         .await?;
+        let plan = match request_json(
+            context.http,
+            get_request(
+                &format!("https://claude.ai/api/organizations/{organization}"),
+                headers(),
+            ),
+        )
+        .await
+        {
+            Ok(body) => organization_plan(&body),
+            Err(error) => {
+                log::debug!("Claude Desktop organization unavailable: {error}");
+                None
+            }
+        };
         let limited = ["five_hour", "seven_day"]
             .iter()
             .any(|key| body.get(key).is_some_and(|block| !block.is_null()));
         if !limited {
-            let mut usage = ProviderUsage::new(None, Vec::new());
+            let mut usage = ProviderUsage::new(None, Vec::new()).with_plan(plan);
             usage.note = Some(NO_LIMITS.to_owned());
             return Ok(usage);
         }
-        Ok(ProviderUsage::new(None, super::usage_windows(&body)))
+        Ok(ProviderUsage::new(None, super::usage_windows(&body)).with_plan(plan))
+    }
+
+    /// Maps claude.ai organization capabilities and rate tier to a plan name.
+    fn organization_plan(body: &serde_json::Value) -> Option<String> {
+        let capabilities = body.get("capabilities")?.as_array()?;
+        let has = |name: &str| capabilities.iter().any(|item| item.as_str() == Some(name));
+        let tier = text(body, &["rate_limit_tier"]).unwrap_or_default();
+        let plan = if has("claude_max") {
+            if tier.contains("20x") {
+                "Max 20x"
+            } else if tier.contains("5x") {
+                "Max 5x"
+            } else {
+                "Max"
+            }
+        } else if has("enterprise") {
+            "Enterprise"
+        } else if has("raven") {
+            "Team"
+        } else if has("claude_pro") {
+            "Pro"
+        } else {
+            "Free"
+        };
+        Some(plan.to_owned())
     }
 }

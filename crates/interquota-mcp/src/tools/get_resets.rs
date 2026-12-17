@@ -7,6 +7,17 @@ use super::{open_store, parse_provider, tool_error, tool_ok};
 use interquota_core::query::account_usage;
 
 /// Returns reset times derived from the latest usage windows.
+///
+/// # Parameters
+/// - `provider`: optional provider slug filter.
+/// - `account`: optional account id filter.
+///
+/// Envelope `data.resets` lists each account with per-window `resetsAt`,
+/// `resetsInSeconds`, and `resetDescription`.
+///
+/// # Errors
+/// Returns a structured tool error when filters are invalid or storage fails.
+#[must_use]
 pub fn run(provider: Option<&str>, account: Option<&str>) -> CallToolResult {
     let provider = match parse_provider(provider) {
         Ok(provider) => provider,
