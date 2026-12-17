@@ -38,7 +38,12 @@ pub struct HttpRequest {
 pub struct HttpResponse {
     /// Status code.
     pub status: u16,
-    /// Parsed JSON body (empty object when absent).
+    /// Parsed JSON body.
+    ///
+    /// Successful responses with an empty or non-JSON body return
+    /// [`crate::model::AccountStatus::InvalidData`] from the adapter instead of
+    /// a response. Unsuccessful responses with an empty or non-JSON body set
+    /// this to [`serde_json::Value::Null`]. Bodies are not normalized to `{}`.
     pub json: Value,
     /// True when the response is an auth challenge.
     pub challenge: bool,

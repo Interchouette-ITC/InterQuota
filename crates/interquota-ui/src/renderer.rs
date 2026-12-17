@@ -46,7 +46,11 @@ impl RendererLogger {
     }
 }
 
-/// True when the error is a `wgpu` backend failure.
+/// Records a `wgpu` backend/startup error and may restart with software rendering.
+///
+/// When startup is still in progress and graphics were not overridden, matching
+/// backend or shader-translation failures re-exec the process with software
+/// rendering enabled.
 pub fn backend_error(target: &str, message: &str) {
     LOGGER.observe_backend_error(target);
     if should_retry(

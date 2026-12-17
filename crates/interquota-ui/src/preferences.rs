@@ -11,7 +11,7 @@ const HOME_COLUMNS_PREFIX: &str = "home-columns";
 const HOME_CARD_PREFIX: &str = "home-card";
 /// Maximum home-grid columns.
 pub const HOME_MAX_COLUMNS: usize = 3;
-/// Saved relative widths for home columns.
+/// Card counts per home column (not relative widths).
 pub type HomeColumnSizes = [usize; HOME_MAX_COLUMNS];
 
 /// Saved home-card placement.

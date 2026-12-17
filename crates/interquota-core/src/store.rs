@@ -28,7 +28,11 @@ pub enum StoreError {
 
 /// Account list and usage history persistence.
 pub trait Repository {
-    /// Upserts an account and optionally appends a reading.
+    /// Upserts an account and optionally stores a reading.
+    ///
+    /// Implementations may replace a reading that shares the same account and
+    /// observation timestamp, and may retain only a bounded newest window of
+    /// history (SQLite keeps the newest 1000 per account).
     ///
     /// # Errors
     /// Returns an error if the record cannot be stored or the reading mismatches

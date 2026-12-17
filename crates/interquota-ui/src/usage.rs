@@ -17,10 +17,14 @@ pub type Summary = Result<Vec<(Account, Reading)>, String>;
 
 /// Returns the click handler that shows an overview page.
 pub type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-/// Callback invoked when the usage page changes.
+/// Handler factory for overview page buttons.
+///
+/// [`Overview::render`] calls this while building enabled page buttons; the
+/// returned [`ClickHandler`] runs on click. Calling the factory itself is not a
+/// page-change notification.
 pub type PageListener<'a> = &'a dyn Fn(usize) -> ClickHandler;
 
-/// Regex for parsing time-left fragments.
+/// `strftime` pattern for displaying reset dates.
 pub const TIME_PATTERN: &str = "%-d %b %H:%M";
 
 /// Aggregated overview of provider quotas.
@@ -303,11 +307,51 @@ fn problem(account: &Account) -> Option<(&'static str, &str)> {
     })
 }
 
-/// The account name with when its usage was saved.
+fn usage_account_label(label: &str) -> &str {
+    label.split_once(" · ").map_or(label, |(name, _)| name)
+}
+
+fn usage_plan_label(provider: Provider, plan: &str) -> Option<String> {
+    let plan = match provider {
+        Provider::Antigravity => without_word(plan, "Antigravity"),
+        Provider::Kiro => {
+            let plan = without_word(plan, "Kiro");
+            if plan.chars().any(char::is_lowercase) {
+                plan
+            } else {
+                plan.split_whitespace()
+                    .map(|word| capitalize_plan(&word.to_lowercase()))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
+        }
+        _ => plan.to_owned(),
+    };
+    (!plan.is_empty()).then(|| capitalize_plan(&plan))
+}
+
+fn without_word(plan: &str, word: &str) -> String {
+    plan.split_whitespace()
+        .filter(|part| !part.eq_ignore_ascii_case(word))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn capitalize_plan(plan: &str) -> String {
+    let mut chars = plan.chars();
+    chars
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(chars)
+        .collect()
+}
+
+/// When usage was saved, followed by the plan and account name.
 fn identity(account: &Account, reading: Option<&Reading>, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let provider = name(account.provider);
-    let label = account_label(account);
+    let label = usage_account_label(account_label(account));
     let status = match account.status {
         AccountStatus::Ready => "Saved".to_owned(),
         status => format!("{} · Saved", status_label(status)),
@@ -320,11 +364,19 @@ fn identity(account: &Account, reading: Option<&Reading>, cx: &App) -> AnyElemen
         (Some(_), None) => format!("{status} unknown time"),
         (Some(_), Some(_)) => status,
     };
-    let label = (label != provider).then(|| components::truncated(label.to_owned()));
+    let plan = reading
+        .and_then(|reading| reading.plan.as_deref())
+        .and_then(|plan| usage_plan_label(account.provider, plan));
+    let label = (label != provider
+        && !plan
+            .as_deref()
+            .is_some_and(|plan| plan.eq_ignore_ascii_case(label)))
+    .then(|| components::truncated(label.to_owned()));
     components::usage_identity::render(
         theme.is_dark(),
         provider,
         datetime::label(status, saved_at),
+        plan.map(components::truncated),
         label,
     )
 }
@@ -574,6 +626,60 @@ pub fn card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_plan_omits_the_repeated_provider_name() {
+        assert_eq!(
+            usage_plan_label(Provider::Antigravity, "Google Antigravity Pro").as_deref(),
+            Some("Google Pro")
+        );
+        assert_eq!(usage_plan_label(Provider::Antigravity, "Antigravity"), None);
+    }
+
+    #[test]
+    fn plan_names_start_with_a_capital_letter() {
+        assert_eq!(
+            usage_plan_label(Provider::Codex, "plus").as_deref(),
+            Some("Plus")
+        );
+        assert_eq!(
+            usage_plan_label(Provider::Claude, "pro").as_deref(),
+            Some("Pro")
+        );
+        assert_eq!(
+            usage_plan_label(Provider::Kiro, "FREE").as_deref(),
+            Some("Free")
+        );
+        assert_eq!(
+            usage_plan_label(Provider::Kiro, "PRO PLUS").as_deref(),
+            Some("Pro Plus")
+        );
+        assert_eq!(
+            usage_plan_label(Provider::Kiro, "KIRO FREE").as_deref(),
+            Some("Free")
+        );
+        assert_eq!(
+            usage_plan_label(Provider::Antigravity, "google ai pro").as_deref(),
+            Some("Google ai pro")
+        );
+    }
+
+    #[test]
+    fn usage_cards_omit_account_scopes() {
+        assert_eq!(
+            usage_account_label("alex@example.invalid · …12345678"),
+            "alex@example.invalid"
+        );
+        assert_eq!(
+            usage_account_label("alex@example.invalid · Personal"),
+            "alex@example.invalid"
+        );
+        assert_eq!(
+            usage_account_label("Codex workspace · …12345678"),
+            "Codex workspace"
+        );
+        assert_eq!(usage_account_label("alex"), "alex");
+    }
 
     #[test]
     fn overview_uses_each_providers_lowest_quota_and_the_earliest_known_reset() {
