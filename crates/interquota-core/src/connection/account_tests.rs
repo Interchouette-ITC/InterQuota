@@ -282,6 +282,11 @@ async fn usage_reaches_each_provider_and_reports_unusable_credentials() {
         .await
         .unwrap_err();
     assert_eq!(kimi.message, "Kimi uses local sign-in");
+    let mistral = credentials
+        .usage(Provider::Mistral, &context)
+        .await
+        .unwrap_err();
+    assert_eq!(mistral.message, "Mistral uses local sign-in");
 }
 
 #[tokio::test]
@@ -341,6 +346,7 @@ fn every_provider_has_a_display_name() {
         Provider::Kiro,
         Provider::OpencodeGo,
         Provider::Kimi,
+        Provider::Mistral,
     ] {
         assert_eq!(
             crate::display::provider_name(provider),

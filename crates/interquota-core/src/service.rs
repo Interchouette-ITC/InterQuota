@@ -96,12 +96,16 @@ impl<R: Repository> UsageService<R> {
                     continue;
                 }
             };
-            if !seen.insert(session.id.clone()) {
+            // Mark an id as seen only after usage succeeds so a failed CLI
+            // attempt can fall back to a matching Desktop session.
+            if seen.contains(&session.id) {
                 continue;
             }
             let usage = session.usage.await;
             if let Err(error) = &usage {
                 report.issues.push(error.clone());
+            } else {
+                seen.insert(session.id.clone());
             }
             let now = context.clock.unix_seconds();
             if let Some(mut account) = known.remove(&session.id) {
@@ -287,7 +291,18 @@ async fn refresh_local_account(
     let mut error = None;
     for session in reader.scan(context)? {
         match session {
-            Ok(session) if session.id == id => return session.usage.await,
+            Ok(session) if session.id == id => match session.usage.await {
+                Ok(usage) => return Ok(usage),
+                Err(issue)
+                    if matches!(
+                        issue.status,
+                        AccountStatus::Unauthorized | AccountStatus::Expired
+                    ) =>
+                {
+                    error.get_or_insert(issue);
+                }
+                Err(issue) => return Err(issue),
+            },
             Ok(_) => {}
             Err(issue) => {
                 error.get_or_insert(issue);

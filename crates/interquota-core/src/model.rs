@@ -28,11 +28,13 @@ pub enum Provider {
     OpencodeGo,
     /// Moonshot Kimi.
     Kimi,
+    /// Mistral Vibe (CLI and Desktop).
+    Mistral,
 }
 
 impl Provider {
     /// Every known provider, in display-stable order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::GithubCopilot,
         Self::Codex,
         Self::Antigravity,
@@ -42,6 +44,7 @@ impl Provider {
         Self::Grok,
         Self::OpencodeGo,
         Self::Kimi,
+        Self::Mistral,
     ];
 
     /// Returns the kebab-case slug used in CLI flags, MCP filters, and storage.
@@ -64,6 +67,7 @@ impl Provider {
             Self::Grok => "grok",
             Self::OpencodeGo => "opencode-go",
             Self::Kimi => "kimi",
+            Self::Mistral => "mistral",
         }
     }
 
@@ -89,10 +93,11 @@ impl Provider {
     /// use interquota_core::Provider;
     /// assert!(Provider::Claude.can_connect());
     /// assert!(!Provider::Kimi.can_connect());
+    /// assert!(!Provider::Mistral.can_connect());
     /// ```
     #[must_use]
     pub const fn can_connect(self) -> bool {
-        !matches!(self, Self::Kimi)
+        !matches!(self, Self::Kimi | Self::Mistral)
     }
 
     /// Parses a provider slug such as `github-copilot`.

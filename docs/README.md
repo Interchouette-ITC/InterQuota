@@ -29,7 +29,7 @@ Canonical repo: [Interchouette-ITC/InterQuota](https://github.com/Interchouette-
 | `interquota-ui`   | GPUI desktop app (Home, Providers, Logs, tray)                    |
 
 Supported providers include GitHub Copilot, Codex, Antigravity, Claude, Kiro,
-Cursor, Grok, OpenCode Go, and Kimi. CLI and MCP share the
+Cursor, Grok, OpenCode Go, Kimi, and Mistral. CLI and MCP share the
 `schemas/interquota-v1.schema.json` contract.
 
 ## Desktop

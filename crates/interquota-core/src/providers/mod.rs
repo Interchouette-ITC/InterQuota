@@ -8,6 +8,7 @@ pub(crate) mod cursor;
 pub(crate) mod grok;
 mod kimi;
 pub(crate) mod kiro;
+mod mistral;
 pub(crate) mod opencode_go;
 
 use base64::Engine as _;
@@ -138,6 +139,7 @@ static CURSOR: cursor::Reader = cursor::Reader;
 static GROK: grok::Reader = grok::Reader;
 static KIMI: kimi::Reader = kimi::Reader;
 static KIRO: kiro::Reader = kiro::Reader;
+static MISTRAL: mistral::Reader = mistral::Reader;
 static OPENCODE_GO: opencode_go::Reader = opencode_go::Reader;
 
 /// Returns the local credential reader for `provider`, when one exists.
@@ -162,6 +164,7 @@ pub fn local_reader(provider: Provider) -> Option<&'static dyn LocalProvider> {
         Provider::Grok => Some(&GROK),
         Provider::Kimi => Some(&KIMI),
         Provider::Kiro => Some(&KIRO),
+        Provider::Mistral => Some(&MISTRAL),
         Provider::OpencodeGo => Some(&OPENCODE_GO),
     }
 }

@@ -15,6 +15,7 @@ pub const fn provider_name(provider: Provider) -> &'static str {
         Provider::Grok => "Grok",
         Provider::OpencodeGo => "OpenCode Go",
         Provider::Kimi => "Kimi",
+        Provider::Mistral => "Mistral",
     }
 }
 
@@ -31,6 +32,7 @@ pub const fn provider_description(provider: Provider) -> &'static str {
         Provider::Grok => "xAI's Grok command-line assistant.",
         Provider::OpencodeGo => "OpenCode's Go subscription.",
         Provider::Kimi => "Moonshot AI's Kimi coding assistant.",
+        Provider::Mistral => "Mistral's Vibe CLI and Desktop assistant.",
     }
 }
 

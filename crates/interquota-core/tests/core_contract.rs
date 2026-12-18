@@ -733,6 +733,7 @@ fn system_clock_and_locations_match_the_environment() {
             ("CODEX_HOME", locations.codex),
             ("GROK_HOME", locations.grok),
             ("KIMI_CODE_HOME", locations.kimi),
+            ("VIBE_HOME", locations.vibe),
         ] {
             if let Some(expected) = std::env::var_os(name).filter(|value| !value.is_empty()) {
                 assert_eq!(path, PathBuf::from(expected));
@@ -748,6 +749,7 @@ fn system_locations_honors_provider_overrides() {
         assert_eq!(locations.codex, PathBuf::from("/test/codex"));
         assert_eq!(locations.grok, PathBuf::from("/test/grok"));
         assert_eq!(locations.kimi, PathBuf::from("/test/kimi"));
+        assert_eq!(locations.vibe, PathBuf::from("/test/vibe"));
         #[cfg(not(any(target_os = "macos", windows)))]
         {
             assert_eq!(locations.config, PathBuf::from("/test/config"));
@@ -761,6 +763,7 @@ fn system_locations_honors_provider_overrides() {
         .env("CODEX_HOME", "/test/codex")
         .env("GROK_HOME", "/test/grok")
         .env("KIMI_CODE_HOME", "/test/kimi")
+        .env("VIBE_HOME", "/test/vibe")
         .env("XDG_CONFIG_HOME", "/test/config")
         .env("XDG_DATA_HOME", "/test/data")
         .output()
@@ -780,6 +783,7 @@ fn provider_capabilities_and_persisted_slugs_are_consistent() {
         (Provider::Grok, "grok", true, true),
         (Provider::OpencodeGo, "opencode-go", true, true),
         (Provider::Kimi, "kimi", true, false),
+        (Provider::Mistral, "mistral", true, false),
     ] {
         assert_eq!(provider.slug(), slug);
         assert_eq!(provider.can_read_local(), local);
@@ -3425,4 +3429,404 @@ fn legacy_ids_are_upgraded_by_provider_and_digest_even_without_a_new_import() {
             );
         }
     }
+}
+
+fn mistral_billing(fixture: &mut Fixture, api_base: &str) {
+    fixture.http.answer(
+        &format!("{api_base}/v1/billing/subscription"),
+        json!({ "plan_name": "INDIVIDUAL", "payg_enabled": true, "vibe_payg_enabled": false }),
+    );
+    fixture.http.answer(
+        &format!("{api_base}/v1/billing/budget"),
+        json!({
+            "vibe_budget": {
+                "usage_percentage": 40.0,
+                "initial_budget": 300.0,
+                "reset_at": "2026-12-01T00:00:00Z"
+            },
+            "api_budget": {
+                "usage_percentage": 10.0,
+                "initial_budget": 50.0,
+                "reset_at": "2026-12-01T00:00:00Z"
+            }
+        }),
+    );
+}
+
+fn mistral_whoami(fixture: &mut Fixture) {
+    fixture.files.add(
+        "/fixture/.vibe/whoami_cache.json",
+        &json!({
+            "oidc:v1:demo": {
+                "format": 4,
+                "payload": {
+                    "plan_type": "chat",
+                    "plan_name": "INDIVIDUAL",
+                    "organization_id": "org-1",
+                    "organization_name": "Acme",
+                    "workspace_id": "ws-1",
+                    "api_base": "https://api.mistral.ai"
+                }
+            }
+        }),
+    );
+}
+
+fn mistral_oidc_json() -> Value {
+    json!({
+        "version": 1,
+        "issuer": "https://auth.mistral.ai",
+        "client_id": "829da7e7-628f-4795-829a-8cca609c76d4",
+        "audience": "https://api.mistral.ai",
+        "subject": "user-1",
+        "access_token": "access-token",
+        "refresh_token": "refresh-token",
+        "id_token": "id-token",
+        "expires_at": 1_800_000_000.0,
+        "id_token_expires_at": 1_800_000_000.0,
+        "tenant": {
+            "organization_id": "org-1",
+            "workspace_id": "ws-1"
+        }
+    })
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn mistral_desktop_v2_oidc_json() -> Value {
+    json!({
+        "version": 2,
+        "tokens": {
+            "accessToken": "desktop-access",
+            "idToken": "desktop-id-token",
+            "expiresAt": 1_800_000_000_000i64,
+            "idTokenExpiresAt": 1_800_000_000_000i64,
+            "refreshToken": "desktop-refresh"
+        }
+    })
+}
+
+#[tokio::test]
+async fn mistral_cli_oidc_reads_monthly_vibe_and_api_budgets() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    mistral_billing(&mut fixture, "https://api.mistral.ai");
+    fixture.external.items.insert(
+        (
+            "ai.mistral.vibe".to_owned(),
+            "cli-oidc:v1:tokens".to_owned(),
+        ),
+        serde_json::to_vec(&mistral_oidc_json()).unwrap(),
+    );
+    let usage = fixture.read(Provider::Mistral).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    assert_eq!(usage.windows.len(), 2);
+    assert_eq!(usage.windows[0].label, "Vibe");
+    assert_eq!(usage.windows[0].remaining_percent, Some(60));
+    assert_eq!(usage.windows[1].label, "API");
+    assert_eq!(usage.windows[1].remaining_percent, Some(90));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(url, headers)| {
+            url.ends_with("/v1/billing/budget")
+                && headers
+                    .iter()
+                    .any(|(name, value)| *name == "authorization" && value == "Bearer id-token")
+                && headers
+                    .iter()
+                    .any(|(name, value)| *name == "x-external-organization-id" && value == "org-1")
+        }),
+        "{calls:?}"
+    );
+}
+
+#[tokio::test]
+async fn mistral_prefers_oidc_over_api_key_and_uses_env_key_as_fallback() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    mistral_billing(&mut fixture, "https://api.mistral.ai");
+    fixture.files.items.insert(
+        PathBuf::from("/fixture/.vibe/.env"),
+        b"MISTRAL_API_KEY=env-key\n".to_vec(),
+    );
+    let usage = fixture.read(Provider::Mistral).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(_, headers)| {
+            headers
+                .iter()
+                .any(|(name, value)| *name == "authorization" && value == "Bearer env-key")
+        }),
+        "{calls:?}"
+    );
+
+    fixture.http.calls.lock().unwrap().clear();
+    fixture.external.items.insert(
+        (
+            "ai.mistral.vibe".to_owned(),
+            "cli-oidc:v1:tokens".to_owned(),
+        ),
+        serde_json::to_vec(&mistral_oidc_json()).unwrap(),
+    );
+    let usage = fixture.read(Provider::Mistral).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(_, headers)| {
+            headers
+                .iter()
+                .any(|(name, value)| *name == "authorization" && value == "Bearer id-token")
+        }),
+        "{calls:?}"
+    );
+}
+
+#[tokio::test]
+async fn mistral_reads_oidc_token_file_store_and_regional_api_base() {
+    let mut fixture = Fixture::new();
+    fixture.files.add(
+        "/fixture/.vibe/whoami_cache.json",
+        &json!({
+            "oidc:v1:demo": {
+                "payload": {
+                    "plan_name": "TEAM",
+                    "organization_id": "org-eu",
+                    "organization_name": "EU Org",
+                    "workspace_id": "ws-eu",
+                    "api_base": "https://api.eu.mistral.ai"
+                }
+            }
+        }),
+    );
+    mistral_billing(&mut fixture, "https://api.eu.mistral.ai");
+    let mut tokens = mistral_oidc_json();
+    tokens["tenant"]["organization_id"] = json!("org-eu");
+    tokens["tenant"]["workspace_id"] = json!("ws-eu");
+    fixture.files.add(
+        "/fixture/.vibe/oidc_tokens.json",
+        &json!({
+            "version": 1,
+            "entries": {
+                "cli-oidc:v1:tokens": tokens.to_string()
+            }
+        }),
+    );
+    let usage = fixture.read(Provider::Mistral).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls
+            .iter()
+            .any(|(url, _)| url.starts_with("https://api.eu.mistral.ai/")),
+        "{calls:?}"
+    );
+}
+
+#[tokio::test]
+async fn mistral_budget_failure_does_not_publish_empty_ready_usage() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    fixture.files.items.insert(
+        PathBuf::from("/fixture/.vibe/.env"),
+        b"MISTRAL_API_KEY=env-key\n".to_vec(),
+    );
+    fixture.http.answer(
+        "https://api.mistral.ai/v1/billing/subscription",
+        json!({ "plan_name": "FREE" }),
+    );
+    fixture.http.replies.insert(
+        "https://api.mistral.ai/v1/billing/budget".to_owned(),
+        Reply {
+            status: 403,
+            body: json!({ "detail": "forbidden" }),
+            challenge: false,
+        },
+    );
+    let error = local_reader(Provider::Mistral)
+        .unwrap()
+        .read(&fixture.context())
+        .await
+        .unwrap_err();
+    assert_eq!(error.status, AccountStatus::Unauthorized);
+}
+
+#[tokio::test]
+async fn mistral_reports_missing_login_without_desktop_or_cli() {
+    let fixture = Fixture::new();
+    let error = local_reader(Provider::Mistral)
+        .unwrap()
+        .read(&fixture.context())
+        .await
+        .unwrap_err();
+    assert_eq!(error.status, AccountStatus::Missing);
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn seal_vibe_desktop_tokens(plain: &[u8], password: &[u8]) -> String {
+    use aes::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    use pbkdf2::pbkdf2_hmac;
+    use sha1::Sha1;
+
+    let mut key = [0u8; 16];
+    pbkdf2_hmac::<Sha1>(password, b"saltysalt", 1, &mut key);
+    let mut sealed = b"v11".to_vec();
+    sealed.extend(
+        cbc::Encryptor::<aes::Aes128>::new(&key.into(), &[b' '; 16].into())
+            .encrypt_padded_vec::<Pkcs7>(plain),
+    );
+    base64::engine::general_purpose::STANDARD.encode(sealed)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+#[tokio::test]
+async fn mistral_desktop_sign_in_is_imported_without_cli() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    mistral_billing(&mut fixture, "https://api.mistral.ai");
+    let sealed = seal_vibe_desktop_tokens(
+        mistral_desktop_v2_oidc_json().to_string().as_bytes(),
+        b"desktop-secret",
+    );
+    fixture.files.add(
+        "/fixture/.config/le-chat-desktop/config.json",
+        &json!({
+            "lastOrganizationId": "org-1",
+            "authOidcTokens": {
+                "kind": "encrypted",
+                "value": sealed
+            }
+        }),
+    );
+    fixture
+        .external
+        .safe_storage
+        .insert("le-chat-desktop".to_owned(), b"desktop-secret".to_vec());
+    let usage = fixture.read(Provider::Mistral).await;
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    assert_eq!(usage.windows[0].remaining_percent, Some(60));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(_, headers)| {
+            headers
+                .iter()
+                .any(|(name, value)| *name == "authorization" && value == "Bearer desktop-id-token")
+        }),
+        "{calls:?}"
+    );
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+#[tokio::test]
+async fn mistral_expired_cli_does_not_block_desktop_import() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    mistral_billing(&mut fixture, "https://api.mistral.ai");
+    let mut expired = mistral_oidc_json();
+    expired["expires_at"] = json!(1_600_000_000.0);
+    expired["id_token_expires_at"] = json!(1_600_000_000.0);
+    expired["id_token"] = json!("expired-cli-id");
+    fixture.external.items.insert(
+        (
+            "ai.mistral.vibe.oidc".to_owned(),
+            "cli-oidc:v1:tokens".to_owned(),
+        ),
+        serde_json::to_vec(&expired).unwrap(),
+    );
+    let sealed = seal_vibe_desktop_tokens(
+        mistral_desktop_v2_oidc_json().to_string().as_bytes(),
+        b"desktop-secret",
+    );
+    fixture.files.add(
+        "/fixture/.config/le-chat-desktop/config.json",
+        &json!({
+            "lastOrganizationId": "org-1",
+            "authOidcTokens": {
+                "kind": "encrypted",
+                "value": sealed
+            }
+        }),
+    );
+    fixture
+        .external
+        .safe_storage
+        .insert("le-chat-desktop".to_owned(), b"desktop-secret".to_vec());
+    let reader = local_reader(Provider::Mistral).unwrap();
+    let context = fixture.context();
+    let sessions = reader.scan(&context).unwrap();
+    assert!(!sessions.is_empty());
+    assert!(
+        sessions[0]
+            .as_ref()
+            .unwrap()
+            .label
+            .starts_with("Vibe Desktop")
+    );
+    let usage = sessions
+        .into_iter()
+        .next()
+        .unwrap()
+        .unwrap()
+        .usage
+        .await
+        .unwrap();
+    assert_eq!(usage.plan.as_deref(), Some("Pro"));
+    let calls = fixture.http.calls.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(_, headers)| {
+            headers
+                .iter()
+                .any(|(name, value)| *name == "authorization" && value == "Bearer desktop-id-token")
+        }),
+        "{calls:?}"
+    );
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+#[tokio::test]
+async fn mistral_cli_login_precedes_desktop_for_the_same_organization() {
+    let mut fixture = Fixture::new();
+    mistral_whoami(&mut fixture);
+    mistral_billing(&mut fixture, "https://api.mistral.ai");
+    fixture.external.items.insert(
+        (
+            "ai.mistral.vibe".to_owned(),
+            "cli-oidc:v1:tokens".to_owned(),
+        ),
+        serde_json::to_vec(&mistral_oidc_json()).unwrap(),
+    );
+    let sealed = seal_vibe_desktop_tokens(
+        mistral_desktop_v2_oidc_json().to_string().as_bytes(),
+        b"desktop-secret",
+    );
+    fixture.files.add(
+        "/fixture/.config/le-chat-desktop/config.json",
+        &json!({
+            "lastOrganizationId": "org-1",
+            "authOidcTokens": {
+                "kind": "encrypted",
+                "value": sealed
+            }
+        }),
+    );
+    fixture
+        .external
+        .safe_storage
+        .insert("le-chat-desktop".to_owned(), b"desktop-secret".to_vec());
+    let reader = local_reader(Provider::Mistral).unwrap();
+    let context = fixture.context();
+    let sessions = reader.scan(&context).unwrap();
+    assert_eq!(sessions.len(), 2);
+    let ids: Vec<_> = sessions
+        .iter()
+        .map(|session| session.as_ref().unwrap().id.clone())
+        .collect();
+    assert_eq!(ids[0], ids[1]);
+    assert!(sessions[0].as_ref().unwrap().label.starts_with("Vibe CLI"));
+    assert!(
+        sessions[1]
+            .as_ref()
+            .unwrap()
+            .label
+            .starts_with("Vibe Desktop")
+    );
 }

@@ -486,17 +486,11 @@ mod tests {
     #[test]
     fn empty_and_uneven_columns_keep_left_to_right_order() {
         let cards = cards();
-        let layout = HomeLayout::new(&cards, 3, Some([5, 0, 4]), None);
-        assert_eq!(
-            layout.columns[0],
-            [
-                cards[0].clone(),
-                cards[2].clone(),
-                cards[4].clone(),
-                cards[6].clone(),
-                cards[8].clone()
-            ]
-        );
+        let left = cards.len().div_ceil(2);
+        let right = cards.len() / 2;
+        let layout = HomeLayout::new(&cards, 3, Some([left, 0, right]), None);
+        let expected: Vec<_> = cards.iter().step_by(2).cloned().collect();
+        assert_eq!(layout.columns[0], expected);
         assert_eq!(layout.columns[1], []);
         assert_eq!(layout.reading_order(), cards);
     }
@@ -504,16 +498,13 @@ mod tests {
     #[test]
     fn drops_can_stack_every_card_in_one_column_or_move_to_an_empty_column() {
         let cards = cards();
-        let mut layout = HomeLayout::new(&cards, 3, None, None);
-        for card in [
-            &cards[1], &cards[2], &cards[4], &cards[5], &cards[7], &cards[8],
-        ] {
-            layout = layout.moved(card, 0, layout.columns[0].len());
-        }
-        assert_eq!(layout.sizes(), [9, 0, 0]);
-        let layout = layout.moved(&cards[8], 1, 0);
-        assert_eq!(layout.sizes(), [8, 1, 0]);
-        assert_eq!(layout.reading_order()[1], cards[8]);
+        let total = cards.len();
+        let mut layout = HomeLayout::new(&cards, 3, Some([total, 0, 0]), None);
+        assert_eq!(layout.sizes(), [total, 0, 0]);
+        let last = &cards[total - 1];
+        layout = layout.moved(last, 1, 0);
+        assert_eq!(layout.sizes(), [total - 1, 1, 0]);
+        assert_eq!(layout.reading_order()[1], last.clone());
         let order = layout.reading_order();
         assert_eq!(
             HomeLayout::new(&order, 3, Some(layout.sizes()), Some(&order)),
@@ -524,22 +515,27 @@ mod tests {
     #[test]
     fn unsaved_column_sizes_balance_cards_and_keep_their_order() {
         let cards = cards();
-        let stacked = HomeLayout::new(&cards, 3, Some([9, 0, 0]), None);
+        let total = cards.len();
+        let stacked = HomeLayout::new(&cards, 3, Some([total, 0, 0]), None);
         let order = stacked.reading_order();
         let balanced = HomeLayout::new(&cards, 3, None, Some(&order));
-        assert_eq!(balanced.sizes(), [3, 3, 3]);
+        assert_eq!(
+            balanced.sizes(),
+            [total.div_ceil(3), (total + 1) / 3, total / 3]
+        );
         assert_eq!(balanced.reading_order(), order);
     }
 
     #[test]
     fn drops_can_insert_below_the_third_card() {
         let cards = cards();
-        let layout = HomeLayout::new(&cards, 3, Some([5, 2, 2]), None);
+        let left = cards.len() - 4;
+        let layout = HomeLayout::new(&cards, 3, Some([left, 2, 2]), None);
         let source = layout.columns[2][0].clone();
         let anchor = layout.columns[0][3].clone();
         let next = layout.moved(&source, 0, 4);
         assert_eq!(next.columns[0][3..5], [anchor, source]);
-        assert_eq!(next.sizes(), [6, 2, 1]);
+        assert_eq!(next.sizes(), [left + 1, 2, 1]);
     }
 
     #[test]

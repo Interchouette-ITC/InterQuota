@@ -623,6 +623,7 @@ pub fn system_locations() -> Option<Locations> {
         ("CODEX_HOME", &mut locations.codex),
         ("GROK_HOME", &mut locations.grok),
         ("KIMI_CODE_HOME", &mut locations.kimi),
+        ("VIBE_HOME", &mut locations.vibe),
     ] {
         if let Some(path) = std::env::var_os(name).filter(|value| !value.is_empty()) {
             *slot = PathBuf::from(path);

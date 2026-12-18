@@ -76,6 +76,10 @@ impl Credential {
                 AccountStatus::InvalidData,
                 "Kimi uses local sign-in",
             )),
+            Provider::Mistral => Err(ReadError::new(
+                AccountStatus::InvalidData,
+                "Mistral uses local sign-in",
+            )),
         }
     }
 }
