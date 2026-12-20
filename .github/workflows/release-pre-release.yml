@@ -135,17 +135,14 @@ jobs:
           done
           cat ./*.sha256 | sort -k2 > SHA256SUMS
           sha256sum -c SHA256SUMS
-          NOTES="$(cat <<EOF
-Development build from ${SHA} (workspace ${VERSION}).
+          NOTES="Development build from ${SHA} (workspace ${VERSION}).
 
-Includes portable archives for five targets, native installers (deb, rpm,
-AppImage, NSIS, MSI, dual macOS DMGs when the matrix succeeds), and the
-interquota-mcp container image tagged :dev (not :latest).
+          Includes portable archives for five targets, native installers (deb, rpm,
+          AppImage, NSIS, MSI, dual macOS DMGs when the matrix succeeds), and the
+          interquota-mcp container image tagged :dev (not :latest).
 
-Artifacts are unsigned / ad-hoc. On macOS use Open Anyway; on Windows
-SmartScreen may warn until Authenticode signing is wired.
-EOF
-)"
+          Artifacts are unsigned / ad-hoc. On macOS use Open Anyway; on Windows
+          SmartScreen may warn until Authenticode signing is wired."
           releases="$(gh api --paginate "repos/$GH_REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | "\(.prerelease) \(.draft)"')"
           if [ -n "$releases" ] && [ "$releases" != "true false" ]; then
             echo "Existing release is not a published pre-release" >&2
